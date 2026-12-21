@@ -1,0 +1,16 @@
+{
+  "name": "Trader Sadnan · লাইভ সিগন্যাল",
+  "short_name": "Trader Sadnan",
+  "description": "মাল্টি-টাইমফ্রেম কারেন্সি সিগন্যাল · পরের ১–২ মিনিট",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#05080f",
+  "theme_color": "#05080f",
+  "lang": "bn",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

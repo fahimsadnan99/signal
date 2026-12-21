@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trader Sadnan · লাইভ সিগন্যাল</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#05080f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  @property --angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+  :root {
+    --bg: #05080f;
+    --glass: rgba(16, 22, 37, .72);
+    --glass2: rgba(255, 255, 255, .045);
+    --line: rgba(140, 160, 210, .13);
+    --line2: rgba(140, 160, 210, .22);
+    --text: #edf2ff;
+    --muted: #8590ad;
+    --dim: #5b6582;
+    --up: #00e0a4;   --up-soft: rgba(0, 224, 164, .12);
+    --down: #ff4d6d; --down-soft: rgba(255, 77, 109, .12);
+    --gold: #ffc94d; --violet: #8b7bff; --cyan: #3cc8ff;
+    --r: 22px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: var(--bg); color: var(--text); overflow-x: hidden;
+    font-family: "Hind Siliguri", "Nirmala UI", "Noto Sans Bengali", system-ui, sans-serif; font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: "JetBrains Mono", Consolas, monospace; }
+  button { font: inherit; }
+
+  /* ---------- backdrop ---------- */
+  .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+  .bg::before {
+    content: ""; position: absolute; inset: 0;
+    background-image: radial-gradient(rgba(140, 160, 210, .16) 1px, transparent 1px);
+    background-size: 26px 26px;
+    mask-image: radial-gradient(ellipse at 50% 0%, #000 20%, transparent 70%);
+  }
+  .orb { position: absolute; border-radius: 50%; filter: blur(110px); opacity: .22; animation: drift 24s ease-in-out infinite alternate; }
+  .orb.a { width: 560px; height: 560px; background: #00b386; top: -240px; left: -160px; }
+  .orb.b { width: 520px; height: 520px; background: #5b45ff; top: -220px; right: -180px; animation-delay: -9s; }
+  .orb.c { width: 460px; height: 460px; background: #ff2d55; bottom: -300px; left: 38%; opacity: .12; animation-delay: -15s; }
+  @keyframes drift { to { transform: translate(60px, 50px) scale(1.12); } }
+
+  /* ---------- ticker tape ---------- */
+  .tape { border-bottom: 1px solid var(--line); background: rgba(5, 8, 15, .75); backdrop-filter: blur(10px); overflow: hidden; white-space: nowrap; }
+  .tape-track { display: inline-flex; animation: tape 80s linear infinite; }
+  .tape:hover .tape-track { animation-play-state: paused; }
+  @keyframes tape { to { transform: translateX(-50%); } }
+  .tk { display: inline-flex; gap: 8px; align-items: center; padding: 7px 18px; font-size: 12.5px; border-right: 1px solid var(--line); }
+  .tk .mf { display: inline-flex; }
+  .tk .mf .flag { width: 15px; height: 15px; border-width: 1px; box-shadow: none; }
+  .tk .mf .flag + .flag { margin-left: -5px; }
+  .tk b { font-weight: 700; letter-spacing: .3px; }
+  .tk .p { color: var(--muted); }
+  .tk .u { color: var(--up); } .tk .d { color: var(--down); }
+
+  .wrap { max-width: 1340px; margin: 0 auto; padding: 24px 22px 56px; }
+
+  /* ---------- header ---------- */
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 28px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .logo { height: 108px; width: auto; display: block; margin: -18px -6px -18px -10px; flex: none;
+    filter: drop-shadow(0 6px 18px rgba(0, 0, 0, .55)) drop-shadow(0 0 22px rgba(90, 220, 60, .18));
+    animation: logoFloat 5s ease-in-out infinite; }
+  @keyframes logoFloat { 50% { transform: translateY(-3px) scale(1.02); } }
+  h1 { margin: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    font: 700 30px "Space Grotesk", sans-serif; letter-spacing: .3px; line-height: 1.1; }
+  h1 { background: linear-gradient(90deg, #fff 0%, #ffe8a3 35%, var(--gold) 50%, #fff 65%, var(--up) 100%); background-size: 220% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent; animation: sheen 7s linear infinite; }
+  @keyframes sheen { to { background-position: -220% 0; } }
+  h1 .tag { -webkit-text-fill-color: initial; color: var(--up); font: 700 10.5px "JetBrains Mono", monospace; letter-spacing: 1.5px;
+    padding: 3px 8px 3px 18px; border-radius: 99px; border: 1px solid rgba(0, 224, 164, .4); background: rgba(0, 224, 164, .08); position: relative; }
+  h1 .tag::before { content: ""; position: absolute; left: 7px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%;
+    background: var(--up); box-shadow: 0 0 8px var(--up); animation: pulse 1.4s infinite; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .sub .live { color: var(--up); font-weight: 600; }
+
+  .hud { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; }
+  .panel { background: var(--glass); border: 1px solid var(--line); border-radius: 18px; backdrop-filter: blur(16px); }
+  .ring-box { display: flex; align-items: center; gap: 12px; padding: 7px 16px 7px 7px; }
+  .ring { width: 58px; height: 58px; position: relative; }
+  .ring svg { transform: rotate(-90deg); }
+  .ring .track { stroke: rgba(255, 255, 255, .07); }
+  .ring .prog { stroke: var(--gold); stroke-linecap: round; transition: stroke .3s; filter: drop-shadow(0 0 6px rgba(255, 201, 77, .55)); }
+  .ring .num { position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; font-weight: 800; }
+  .ring-box.hot .prog { stroke: var(--down); filter: drop-shadow(0 0 8px rgba(255, 77, 109, .8)); }
+  .ring-box.hot .num { color: var(--down); animation: beat 1s infinite; }
+  @keyframes beat { 50% { transform: scale(1.12); } }
+  .lbl { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.3; }
+  .ring-txt b { font-size: 14px; font-weight: 600; }
+  .mini { padding: 9px 16px; display: flex; flex-direction: column; justify-content: center; }
+  .mini b { font-size: 20px; font-weight: 700; }
+  .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--up); margin-right: 7px; box-shadow: 0 0 10px var(--up); animation: pulse 1.6s infinite; }
+  .status-dot.bad { background: var(--down); box-shadow: 0 0 10px var(--down); }
+  .status-dot.idle { background: var(--dim); box-shadow: none; animation: none; }
+  @keyframes pulse { 50% { opacity: .35; } }
+
+  /* ---------- section bar ---------- */
+  .bar { margin-top: 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .title-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  h2 { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 0; font-weight: 700; }
+  h2 .count { font: 700 12px "JetBrains Mono", monospace; color: #1b1300; background: var(--gold); border-radius: 99px; padding: 2px 9px; }
+  .tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .seg { display: inline-flex; background: rgba(255, 255, 255, .035); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 2px; }
+  .seg button { font-size: 13px; color: var(--muted); background: none; border: 0; border-radius: 9px; padding: 5px 12px; cursor: pointer; transition: .2s; white-space: nowrap; }
+  .seg button:hover { color: var(--text); }
+  .seg button.on { background: rgba(255, 255, 255, .1); color: var(--text); box-shadow: 0 1px 0 rgba(255, 255, 255, .08) inset, 0 4px 12px rgba(0, 0, 0, .3); }
+  .btn { font-size: 13px; color: var(--text); background: rgba(255, 255, 255, .035); border: 1px solid var(--line); border-radius: 12px; padding: 7px 13px; cursor: pointer; transition: .2s; }
+  .btn:hover { border-color: var(--line2); background: rgba(255, 255, 255, .07); }
+  .btn.on { border-color: rgba(255, 201, 77, .5); color: var(--gold); }
+  .btn.spin span { display: inline-block; animation: spin .8s linear; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---------- cards ---------- */
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(305px, 1fr)); gap: 18px; }
+  .card { position: relative; display: flex; flex-direction: column; border-radius: var(--r); padding: 18px 18px 14px;
+    background: linear-gradient(180deg, rgba(22, 30, 50, .78), rgba(12, 17, 30, .78)); border: 1px solid var(--line);
+    backdrop-filter: blur(16px); overflow: hidden; transition: transform .3s cubic-bezier(.2, .8, .2, 1), box-shadow .3s, border-color .3s; }
+  .card:hover { transform: translateY(-4px); border-color: var(--line2); }
+  .card.up { --c: var(--up); --soft: var(--up-soft); --glow: rgba(0, 224, 164, .16); }
+  .card.down { --c: var(--down); --soft: var(--down-soft); --glow: rgba(255, 77, 109, .16); }
+  .card::after { content: ""; position: absolute; left: -30%; right: -30%; top: -60%; height: 120%; pointer-events: none;
+    background: radial-gradient(closest-side, var(--glow), transparent); opacity: .7; }
+  .card:hover { box-shadow: 0 18px 50px -12px var(--glow); }
+  .card > * { position: relative; z-index: 1; }
+  .card.hot { border-color: transparent; }
+  .card.hot::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none; z-index: 2;
+    background: conic-gradient(from var(--angle), transparent 0 55%, var(--gold) 70%, #fff3c4 75%, var(--gold) 80%, transparent 95%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+    animation: orbit 3.5s linear infinite; }
+  @keyframes orbit { to { --angle: 360deg; } }
+  .card.enter { animation: rise .6s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 50ms); }
+  @keyframes rise { from { opacity: 0; transform: translateY(16px) scale(.98); } }
+  .card.new { animation: rise .6s both, glow 1.4s ease-out .6s 2; }
+  @keyframes glow { 0% { box-shadow: 0 0 0 0 rgba(255, 201, 77, .6); } 100% { box-shadow: 0 0 0 16px rgba(255, 201, 77, 0); } }
+
+  /* attractive extras: accent line, cursor spotlight, watermark, shine */
+  .accent { position: absolute !important; top: 0; left: 22px; right: 22px; height: 2px; border-radius: 0 0 4px 4px; z-index: 3 !important;
+    background: linear-gradient(90deg, transparent, var(--c), transparent); box-shadow: 0 0 14px var(--c); opacity: .9; }
+  .spot { position: absolute !important; inset: 0; pointer-events: none; border-radius: inherit; opacity: 0; transition: opacity .3s; z-index: 0 !important;
+    background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(255, 255, 255, .075), transparent 60%); }
+  .card:hover .spot { opacity: 1; }
+  .wm { position: absolute !important; right: -6px; bottom: 34px; z-index: 0 !important; pointer-events: none; line-height: 1;
+    font: 700 92px "Space Grotesk", sans-serif; letter-spacing: -2px; color: var(--c); opacity: .035; }
+  .hero { position: relative; overflow: hidden; }
+  .hero::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; pointer-events: none;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .09), transparent); transform: skewX(-18deg);
+    animation: shine 5s ease-in-out infinite; animation-delay: calc(var(--i, 0) * .35s); }
+  @keyframes shine { 0%, 65% { left: -60%; } 100% { left: 130%; } }
+  .card.enter .gauge .on { animation: segIn .45s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 50ms + var(--k) * 90ms + .25s); }
+  @keyframes segIn { from { opacity: 0; stroke-width: 0; } }
+  .card.enter .tfc i { animation: barIn .5s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 50ms + var(--k) * 60ms + .2s); transform-origin: left; }
+  @keyframes barIn { from { transform: scaleX(0); } }
+  .strength { display: block; margin-top: 3px; text-align: center; font-size: 10px; color: var(--gold); letter-spacing: .2px; white-space: nowrap; }
+  .gauge-wrap { flex: none; }
+
+  /* head */
+  .c-head { display: flex; align-items: center; gap: 12px; }
+  .flags { position: relative; width: 60px; height: 36px; flex: none; }
+  .flag { position: absolute; top: 0; width: 36px; height: 36px; border-radius: 50%; overflow: hidden; display: inline-block;
+    border: 2px solid #0d1322; box-shadow: 0 3px 10px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .1); background: #222; }
+  .flag svg { display: block; width: 100%; height: 100%; }
+  .flag::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle at 32% 25%, rgba(255, 255, 255, .35), transparent 45%), radial-gradient(circle, transparent 60%, rgba(0, 0, 0, .25)); }
+  .flags .flag:first-child { left: 0; z-index: 2; } .flags .flag:last-child { left: 24px; }
+  .tk .flag { position: relative; }
+  .c-title { min-width: 0; flex: 1; }
+  .pair { display: flex; align-items: center; gap: 7px; font: 700 19px "Space Grotesk", sans-serif; letter-spacing: .4px; line-height: 1.2; }
+  .pick { white-space: nowrap; font: 600 10.5px "Hind Siliguri", sans-serif; letter-spacing: 0; color: #1b1300; background: linear-gradient(90deg, var(--gold), #ffe08a); padding: 1px 7px; border-radius: 99px; }
+  .price { font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+
+  /* star gauge */
+  .gauge { width: 52px; height: 52px; position: relative; flex: none; }
+  .gauge svg { transform: rotate(-90deg); display: block; }
+  .gauge circle { fill: none; stroke-width: 4.5; stroke-linecap: round; }
+  .gauge .off { stroke: rgba(255, 255, 255, .08); }
+  .gauge .on { stroke: var(--gold); filter: drop-shadow(0 0 4px rgba(255, 201, 77, .7)); }
+  .gauge .val { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; line-height: 1; }
+  .gauge .val b { font: 700 17px "Space Grotesk", sans-serif; color: var(--gold); }
+  .gauge .val b small { font-size: 11px; margin-left: 1px; }
+
+  /* hero */
+  .hero { margin: 16px 0 14px; padding: 12px 14px; border-radius: 16px; display: flex; align-items: center; gap: 13px;
+    background: linear-gradient(110deg, var(--soft), rgba(255, 255, 255, .02) 70%); border: 1px solid color-mix(in srgb, var(--c) 28%, transparent); }
+  .arrow { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; flex: none; color: #04110c;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--c) 80%, #fff), var(--c));
+    box-shadow: 0 8px 22px -6px var(--c), 0 0 0 4px color-mix(in srgb, var(--c) 14%, transparent); }
+  .card.down .arrow { color: #1a0509; }
+  .arrow svg { animation: nudge 1.3s ease-in-out infinite; }
+  .card.down .arrow svg { animation-name: nudge-d; }
+  @keyframes nudge { 50% { transform: translateY(-3px); } }
+  @keyframes nudge-d { 50% { transform: translateY(3px); } }
+  .hero-txt { min-width: 0; flex: 1; }
+  .kind-line { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kind-line .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--c); flex: none; box-shadow: 0 0 8px var(--c); }
+  .kind-line.reversal .dot { background: var(--gold); box-shadow: 0 0 8px var(--gold); }
+  .kind-line.range .dot { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+  .kind-line.mtf .dot { background: var(--gold); box-shadow: 0 0 8px var(--gold); }
+  .kind-line.fade .dot { background: var(--violet); box-shadow: 0 0 8px var(--violet); }
+  .kind-line span:last-child { overflow: hidden; text-overflow: ellipsis; }
+  .dir { font: 700 27px "Space Grotesk", sans-serif; color: var(--c); letter-spacing: 1.5px; line-height: 1.05; margin-top: 2px;
+    text-shadow: 0 0 22px color-mix(in srgb, var(--c) 45%, transparent); }
+  .dir-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .winpct { flex: none; font: 700 11.5px "Hind Siliguri", sans-serif; padding: 2px 8px; border-radius: 8px; color: #1b1300; background: linear-gradient(90deg, var(--gold), #ffe08a); white-space: nowrap; }
+  .expiry { flex: none; display: flex; align-items: center; gap: 4px; }
+  .expiry span { display: inline-block; font: 700 11.5px "Hind Siliguri", sans-serif; padding: 2px 8px; border-radius: 8px;
+    background: rgba(0, 0, 0, .28); border: 1px solid var(--line2); color: var(--text); }
+
+  /* timeframe bar */
+  .tfbar { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+  .tfc { text-align: center; }
+  .tfc i { display: block; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, .08); transition: .3s; }
+  .tfc.up i { background: var(--up); box-shadow: 0 0 10px rgba(0, 224, 164, .45); }
+  .tfc.down i { background: var(--down); box-shadow: 0 0 10px rgba(255, 77, 109, .45); }
+  .tfc span { display: block; margin-top: 5px; font: 600 10.5px "JetBrains Mono", monospace; color: var(--dim); }
+  .tfc.up span { color: var(--up); } .tfc.down span { color: var(--down); }
+  .tfc.confirm i { background-image: repeating-linear-gradient(90deg, transparent 0 4px, rgba(0, 0, 0, .35) 4px 6px); }
+
+  /* why */
+  .why { margin-top: 13px; font-size: 12.5px; color: var(--muted); }
+  .why .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .why b { color: var(--text); font-weight: 600; }
+  .why .lv { font-family: "JetBrains Mono", monospace; font-size: 11.5px; padding: 1px 7px; border-radius: 7px; background: rgba(255, 201, 77, .1); color: #ffe3a1; border: 1px solid rgba(255, 201, 77, .2); }
+  .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin-top: 8px; }
+  .checks div { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: #cfd7ee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .checks div::before { content: "✓"; flex: none; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; font-size: 9.5px; font-weight: 800;
+    color: #04110c; background: var(--gold); }
+  .checks div.no { color: var(--dim); }
+  .checks div.no::before { content: ""; background: rgba(255, 255, 255, .08); }
+
+  /* chart */
+  .chart { flex: 1; display: flex; flex-direction: column; padding-top: 12px; min-height: 80px; }
+  .chart svg { display: block; width: 100%; flex: 1; min-height: 50px; height: auto; }
+  .levels { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--dim); margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .levels .s b { color: var(--up); font-weight: 600; } .levels .r b { color: var(--down); font-weight: 600; }
+
+  /* ---------- empty / radar ---------- */
+  .empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 48px 20px; color: var(--muted); text-align: center; }
+  .radar { width: 130px; height: 130px; border-radius: 50%; position: relative; overflow: hidden;
+    background: radial-gradient(circle, transparent 0 24%, rgba(0, 224, 164, .14) 25% 25.6%, transparent 26% 49%, rgba(0, 224, 164, .14) 50% 50.6%, transparent 51% 74%, rgba(0, 224, 164, .14) 75% 75.6%, transparent 76%);
+    border: 1px solid rgba(0, 224, 164, .3); }
+  .radar::before { content: ""; position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(from 0deg, rgba(0, 224, 164, .55), transparent 25%); animation: sweep 2.6s linear infinite; }
+  .radar::after { content: ""; position: absolute; width: 6px; height: 6px; border-radius: 50%; background: var(--up); top: 30%; left: 62%; box-shadow: 0 0 10px var(--up); animation: pulse 1.3s infinite; }
+  @keyframes sweep { to { transform: rotate(360deg); } }
+
+  .err { margin-top: 14px; color: var(--down); font-size: 13px; }
+
+  /* ---------- results ---------- */
+  .results { margin-top: 30px; padding: 18px 20px 16px; }
+  .res-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .res-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+  .res-sub b { color: var(--text); font-weight: 600; }
+  .res-sum { display: grid; grid-template-columns: 1fr; gap: 12px; margin: 16px 0 14px; }
+  .tile { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, .035); border: 1px solid var(--line); }
+  .wr { width: 62px; height: 62px; position: relative; flex: none; }
+  .wr svg { transform: rotate(-90deg); display: block; }
+  .wr circle { fill: none; stroke-width: 6; }
+  .wr .bg2 { stroke: rgba(255, 77, 109, .35); }
+  .wr .fg { stroke: var(--up); stroke-linecap: round; transition: stroke-dashoffset .8s cubic-bezier(.2, .8, .2, 1); filter: drop-shadow(0 0 5px rgba(0, 224, 164, .5)); }
+  .wr .pc { position: absolute; inset: 0; display: grid; place-items: center; font: 700 15px "Space Grotesk", sans-serif; }
+  .tile .tt { font-size: 12px; color: var(--muted); }
+  .tile .nums { display: flex; gap: 12px; margin-top: 4px; font-size: 13px; flex-wrap: wrap; }
+  .tile .nums b { font: 700 18px "Space Grotesk", sans-serif; margin-right: 3px; }
+  .tile .w b { color: var(--up); } .tile .l b { color: var(--down); } .tile .d b { color: var(--muted); }
+  .tile .be { font-size: 11px; color: var(--dim); margin-top: 3px; }
+  .res-list { display: flex; flex-direction: column; gap: 6px; }
+  .rrow { display: grid; grid-template-columns: 90px 1.4fr 84px 70px 1fr 120px; align-items: center; gap: 10px;
+    padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, .025); border: 1px solid var(--line); font-size: 13px; }
+  .rrow.head { background: none; border: 0; padding: 0 12px; font-size: 11px; color: var(--dim); }
+  .rrow .tm { font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--muted); }
+  .rrow .pr { display: flex; align-items: center; gap: 8px; font-weight: 600; font-family: "Space Grotesk", sans-serif; }
+  .rrow .pr .mf { display: inline-flex; }
+  .rrow .pr .flag { position: relative; width: 20px; height: 20px; border-width: 1px; box-shadow: none; }
+  .rrow .pr .flag + .flag { margin-left: -7px; }
+  .rrow .dr { font: 700 13px "Space Grotesk", sans-serif; }
+  .rrow .dr.up { color: var(--up); } .rrow .dr.down { color: var(--down); }
+  .rrow .st { color: var(--gold); font-size: 12px; }
+  .rrow .ep { font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--muted); }
+  .badge { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 74px; padding: 3px 8px; border-radius: 8px;
+    font: 700 11.5px "Space Grotesk", "Hind Siliguri", sans-serif; letter-spacing: .4px; }
+  .badge.win { color: #04110c; background: var(--up); box-shadow: 0 0 12px rgba(0, 224, 164, .35); }
+  .badge.loss { color: #fff; background: var(--down); box-shadow: 0 0 12px rgba(255, 77, 109, .3); }
+  .badge.draw { color: var(--text); background: rgba(255, 255, 255, .12); }
+  .badge.void { color: var(--dim); background: rgba(255, 255, 255, .05); }
+  .badge.pending { color: var(--gold); border: 1px solid rgba(255, 201, 77, .4); animation: pulse 1.6s infinite; font-family: "Hind Siliguri", sans-serif; letter-spacing: 0; }
+  .badge small { font-weight: 500; font-size: 10px; opacity: .8; }
+  .res-empty { text-align: center; color: var(--muted); padding: 22px 10px; font-size: 13px; }
+  .res-more { display: block; margin: 12px auto 0; }
+
+  /* details block: always open on desktop, dropdown on mobile */
+  .details { flex: 1; display: flex; flex-direction: column; }
+  .more { display: none; }
+
+  @media (max-width: 900px) {
+    h1 { font-size: 24px; }
+  }
+  @media (max-width: 640px) {
+    body { font-size: 14px; }
+    .wrap { padding: 12px 12px 36px; }
+    header { gap: 10px; }
+    .brand { gap: 10px; }
+    .logo { height: 70px; margin: -12px -4px -12px -8px; }
+    h1 { font-size: 20px; gap: 7px; }
+    h1 .tag { font-size: 8.5px; padding: 2px 7px 2px 15px; }
+    .sub { display: none; }
+    .hud { width: 100%; display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 7px; }
+    .panel { border-radius: 14px; }
+    .ring-box { padding: 5px 8px 5px 5px; gap: 7px; }
+    .ring, .ring svg { width: 38px; height: 38px; }
+    .ring .num { font-size: 13px; }
+    .ring-txt b { display: none; }
+    .ring-txt .lbl { font-size: 10.5px; }
+    .mini { padding: 5px 10px; }
+    .mini b { font-size: 13.5px; white-space: nowrap; }
+    .lbl { font-size: 10.5px; }
+    #status { font-size: 12.5px; white-space: nowrap; }
+    #status .st-time { display: none; }
+    .bar { margin-top: 14px; margin-bottom: 12px; flex-direction: column; align-items: stretch; gap: 9px; }
+    h2 { font-size: 16px; }
+    .title-row { justify-content: space-between; gap: 8px; flex-wrap: nowrap; }
+    .tools { display: grid; grid-template-columns: 1fr 1fr auto; gap: 7px; }
+    .tools #star-seg { grid-column: 1 / 3; }
+    .tools #refresh-btn { grid-column: 3; grid-row: 1; }
+    .tools #notify-btn, .tools #sound-btn { grid-row: 2; }
+    .tools #sound-btn { grid-column: 2 / 4; }
+    .seg { display: flex; border-radius: 11px; }
+    .seg button { flex: 1; padding: 4px 8px; font-size: 12.5px; }
+    .btn { padding: 5px 10px; font-size: 12.5px; white-space: nowrap; border-radius: 11px; }
+    /* compact mobile card: about 150px tall so 3–4 signals fit on one screen */
+    .cards { grid-template-columns: 1fr; gap: 10px; }
+    .card { padding: 11px 12px 9px; border-radius: 18px; }
+    .card:hover { transform: none; }
+    .wm { display: none; }
+    .accent { left: 16px; right: 16px; }
+    .c-head { gap: 9px; }
+    .flags { width: 48px; height: 30px; }
+    .flag { width: 30px; height: 30px; }
+    .flags .flag:last-child { left: 18px; }
+    .pair { font-size: 16px; gap: 6px; }
+    .pick { font-size: 9.5px; padding: 0 6px; }
+    .price { font-size: 11.5px; margin-top: 0; }
+    .gauge, .gauge svg { width: 40px; height: 40px; }
+    .gauge circle { stroke-width: 5; }
+    .gauge .val b { font-size: 14px; }
+    .gauge .val b small { font-size: 9px; }
+    .strength { display: none; }
+    .hero { margin: 8px 0 5px; padding: 6px 10px; gap: 10px; border-radius: 13px; }
+    .arrow { width: 34px; height: 34px; border-radius: 10px; box-shadow: 0 6px 16px -6px var(--c), 0 0 0 3px color-mix(in srgb, var(--c) 14%, transparent); }
+    .arrow svg { width: 17px; height: 17px; }
+    .kind-line { font-size: 11px; }
+    .dir { font-size: 21px; margin-top: 0; letter-spacing: 1px; }
+    .expiry span { font-size: 10.5px; padding: 1px 7px; border-radius: 7px; }
+
+    .more { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; cursor: pointer;
+      font-size: 11.5px; color: var(--muted); background: none; border: 0; border-top: 1px dashed var(--line); border-radius: 0; padding: 5px 4px 0; }
+    .more i { font-style: normal; transition: transform .25s; }
+    .card.open .more { color: var(--text); }
+    .card.open .more i { transform: rotate(180deg); }
+    .details { display: none; margin-top: 10px; }
+    .card.open .details { display: flex; animation: drop .3s cubic-bezier(.2, .8, .2, 1); }
+    @keyframes drop { from { opacity: 0; transform: translateY(-6px); } }
+    .chart { min-height: 70px; }
+
+    .results { padding: 14px 12px 12px; margin-top: 22px; }
+    .res-sum { grid-template-columns: 1fr; gap: 8px; margin: 12px 0 10px; }
+    .tile { padding: 9px 11px; gap: 11px; }
+    .wr, .wr svg { width: 50px; height: 50px; }
+    .wr .pc { font-size: 13px; }
+    .rrow.head { display: none; }
+    .rrow { grid-template-columns: auto 1fr auto; grid-template-areas: "pr r1" "tm dr"; gap: 4px 10px; padding: 8px 10px; }
+    .rrow .pr { grid-area: pr; } .rrow .tm { grid-area: tm; } .rrow .dr { grid-area: dr; }
+    .rrow .st, .rrow .ep { display: none; }
+    .rrow .c1 { grid-area: r1; grid-row: 1 / 3; align-self: center; }
+    .badge { min-width: 86px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+  .near { margin: 16px auto 0; max-width: 360px; text-align: left; font-size: 13px; }
+  .near-top { display: flex; justify-content: space-between; gap: 10px; color: var(--text, #e8edf7); }
+  .near-bar { height: 8px; border-radius: 99px; background: rgba(255,255,255,.08); margin-top: 7px; overflow: hidden; }
+  .near-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #7c5cff, #ffd166); transition: width .6s; }
+  .near-note { margin-top: 6px; font-size: 11.5px; opacity: .6; }
+  .lockbar { margin: 10px 0 2px; padding: 7px 10px; border-radius: 10px; font-size: 12.5px; text-align: center; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+  .lockbar b { font-weight: 700; }
+  .lockbar.wait { background: rgba(255,209,102,.12); border-color: rgba(255,209,102,.35); color: #ffe08a; animation: lockpulse 1s ease-in-out infinite; }
+  .lockbar.run { background: rgba(16,214,150,.10); border-color: rgba(16,214,150,.35); color: #7dffd0; }
+  .lockbar.done { opacity: .6; }
+  .lockbar.mtg { background: rgba(255,140,60,.13); border-color: rgba(255,140,60,.45); color: #ffb37a; animation: lockpulse 1.2s ease-in-out infinite; }
+  .lockbar.check { background: rgba(255,255,255,.06); color: var(--dim); }
+  .lockbar small { font-size: .88em; opacity: .85; }
+  .card.in-mtg { border-color: rgba(255,140,60,.55) !important; box-shadow: 0 0 22px rgba(255,140,60,.18); }
+  .card.gone { opacity: .45; filter: grayscale(.6); transition: opacity .4s, filter .4s; }
+  @keyframes lockpulse { 50% { box-shadow: 0 0 0 3px rgba(255,209,102,.12); } }
+  @media (max-width: 640px) { .lockbar { font-size: 11.5px; padding: 5px 8px; margin-top: 7px; } }
+  .dir { white-space: nowrap; display: inline-flex; align-items: center; }
+  .dir .emo { font-size: .62em; margin-right: 6px; line-height: 1; }
+  .mtg-note { margin: 5px 0 0; font-size: 11.5px; text-align: center; color: var(--dim); }
+  @media (max-width: 640px) { .mtg-note { font-size: 10.5px; margin-top: 4px; } }
+</style>
+</head>
+<body>
+<div class="bg"><div class="orb a"></div><div class="orb b"></div><div class="orb c"></div></div>
+
+<div class="tape"><div class="tape-track" id="tape"></div></div>
+
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <img class="logo" src="logo.png" alt="Trader Sadnan লোগো">
+      <div>
+        <h1>Trader Sadnan <span class="tag">LIVE SIGNALS</span></h1>
+        <div class="sub">মাল্টি-টাইমফ্রেম সিগন্যাল · রিয়াল মার্কেট কারেন্সি পেয়ার · <span class="live">পরের ১ মিনিট</span></div>
+      </div>
+    </div>
+    <div class="hud">
+      <div class="panel ring-box" id="ring-box">
+        <div class="ring">
+          <svg width="58" height="58" viewBox="0 0 64 64">
+            <circle class="track" cx="32" cy="32" r="27" fill="none" stroke-width="6"/>
+            <circle class="prog" id="ring" cx="32" cy="32" r="27" fill="none" stroke-width="6" stroke-dasharray="169.65" stroke-dashoffset="169.65"/>
+          </svg>
+          <div class="num mono" id="countdown">--</div>
+        </div>
+        <div class="ring-txt"><span class="lbl">পরের ১ মিনিট ক্যান্ডেল</span><b id="ring-msg">শুরু হতে বাকি</b></div>
+      </div>
+      <div class="panel mini"><span class="lbl">বাংলাদেশ সময়</span><b class="mono" id="clock">--:--:--</b></div>
+      <div class="panel mini"><span class="lbl">ডেটা</span><span id="status"><span class="status-dot idle"></span>লোড হচ্ছে…</span></div>
+    </div>
+  </header>
+
+  <div class="bar">
+    <div class="title-row">
+      <h2>এখনকার সেরা সিগন্যাল <span class="count" id="shown-count">০</span></h2>
+    </div>
+    <div class="tools">
+      <div class="seg" id="star-seg">
+        <button data-v="4" class="on">৪★ ও ৫★</button>
+        <button data-v="5">শুধু ৫★</button>
+      </div>
+      <button class="btn" id="notify-btn" title="ওয়েবসাইট মিনিমাইজ থাকলেও নতুন ৪★/৫★ সিগন্যালের নোটিফিকেশন">📲 নোটিফিকেশন</button>
+      <button class="btn" id="sound-btn" title="নতুন ৪★+ সিগন্যালে শব্দ">🔔 শব্দ: বন্ধ</button>
+      <button class="btn" id="refresh-btn"><span>↻</span> রিফ্রেশ</button>
+    </div>
+  </div>
+
+  <div class="cards" id="cards">
+    <div class="empty"><div class="radar"></div>মার্কেট স্ক্যান করা হচ্ছে…</div>
+  </div>
+  <div class="err" id="err"></div>
+
+  <section class="panel results" id="results">
+    <div class="res-head">
+      <div>
+        <h2>📊 সিগন্যাল রেজাল্ট</h2>
+        <div class="res-sub">শেষ ১০টা ৪★/৫★ সিগন্যাল পরের ক্যান্ডেলে <b>WIN</b> না <b>LOSS</b> হলো — লাইভ রেকর্ড</div>
+      </div>
+    </div>
+    <div class="res-sum" id="res-sum"></div>
+    <div class="res-list" id="res-list"></div>
+  </section>
+</div>
+
+<script>
+const BN = s => String(s).replace(/\d/g, d => "০১২৩৪৫৬৭৮৯"[d]);
+const TF_LABEL = { "1d": "1D", "4h": "4H", "1h": "1H", "15m": "15m", "5m": "5m", "1m": "1m" };
+const ARROW = { up: "▲", down: "▼", side: "–", na: "·" };
+const KIND_LABEL = { trend: "ট্রেন্ড", reversal: "রিভার্সাল", range: "রেঞ্জ বাউন্স", fade: "স্ন্যাপ-ব্যাক" };
+const CONTEXT_LABEL = { trend: "মাল্টি-টাইমফ্রেম ট্রেন্ডের দিকে", trend4: "সব টাইমফ্রেম এক দিকে", range: "রেঞ্জ মার্কেট", rangeSR: "রেঞ্জ · সাপোর্ট/রেজিস্ট্যান্স", against: "ট্রেন্ডের উল্টো", with: "ট্রেন্ডের দিকে" };
+const LEVEL_LABEL = { resistance: "রেজিস্ট্যান্স", support: "সাপোর্ট" };
+const CONFIRM_LABEL = {
+  very_strong: "খুব স্ট্রং লেভেল", "1m_turn": "১ মি. মুভমেন্ট ঘুরেছে", "1m_trend": "১ মি. ট্রেন্ড ঘুরেছে",
+  rejection: "লেভেল থেকে ফিরেছে", lower_tf: "5m/15m একই দিকে",
+};
+const REFRESH_MS = 15000;
+const RING_LEN = 169.65;
+
+/* ---------- round country flags (SVG: Windows cannot show emoji flags) ---------- */
+function starPts(cx, cy, r) {
+  const p = [];
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.42 : r;
+    p.push((cx + rr * Math.cos(a)).toFixed(2) + "," + (cy + rr * Math.sin(a)).toFixed(2));
+  }
+  return p.join(" ");
+}
+const star = (cx, cy, r, fill, stroke = "none", sw = 0) =>
+  `<polygon points="${starPts(cx, cy, r)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+const UNION_JACK = `<rect width="60" height="30" fill="#012169"/>
+  <path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/>
+  <path d="M0,0L60,30M60,0L0,30" stroke="#C8102E" stroke-width="2.4"/>
+  <path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/>
+  <path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/>`;
+const svgFlag = (vb, body) => `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid slice">${body}</svg>`;
+const MAPLE = "M50,5L57,20L65,17L62,40L75,28L78,35L92,32L87,47L95,52L72,70L75,78L53,75L53,95L47,95L47,75L25,78L28,70L5,52L13,47L8,32L22,35L25,28L38,40L35,17L43,20Z";
+const FLAG = {
+  USD: svgFlag("0 0 20 20", Array.from({ length: 13 }, (_, i) =>
+      `<rect y="${(i * 20 / 13).toFixed(3)}" width="20" height="${(20 / 13 + .02).toFixed(3)}" fill="${i % 2 ? "#fff" : "#B22234"}"/>`).join("") +
+    `<rect width="10" height="10.77" fill="#3C3B6E"/>` +
+    [[2, 2], [5, 2], [8, 2], [3.5, 4.5], [6.5, 4.5], [2, 7], [5, 7], [8, 7], [3.5, 9.3], [6.5, 9.3]].map(([x, y]) => star(x + .5, y, .8, "#fff")).join("")),
+  EUR: svgFlag("0 0 30 20", `<rect width="30" height="20" fill="#003399"/>` +
+    Array.from({ length: 12 }, (_, i) => {
+      const a = i * Math.PI / 6;
+      return star(15 + 6.3 * Math.sin(a), 10 - 6.3 * Math.cos(a), 1.15, "#FFCC00");
+    }).join("")),
+  GBP: svgFlag("0 0 60 30", UNION_JACK),
+  JPY: svgFlag("0 0 30 20", `<rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="6" fill="#BC002D"/>`),
+  CHF: svgFlag("0 0 32 32", `<rect width="32" height="32" fill="#DA291C"/><rect x="13" y="6" width="6" height="20" fill="#fff"/><rect x="6" y="13" width="20" height="6" fill="#fff"/>`),
+  CAD: svgFlag("0 0 24 24", `<rect width="24" height="24" fill="#fff"/><rect width="5" height="24" fill="#D80621"/><rect x="19" width="5" height="24" fill="#D80621"/>
+    <path d="${MAPLE}" fill="#D80621" transform="translate(6.3,6.3) scale(.114)"/>`),
+  AUD: svgFlag("0 0 24 24", `<rect width="24" height="24" fill="#012169"/>
+    <svg x="0" y="0" width="14" height="11" viewBox="0 0 60 30" preserveAspectRatio="none">${UNION_JACK}</svg>` +
+    star(7, 17.5, 2.6, "#fff") + star(18, 5.5, 1.5, "#fff") + star(14.5, 11.5, 1.5, "#fff") +
+    star(21, 10.5, 1.5, "#fff") + star(18, 19, 1.6, "#fff") + star(19.6, 14.2, .8, "#fff")),
+  NZD: svgFlag("0 0 24 24", `<rect width="24" height="24" fill="#012169"/>
+    <svg x="0" y="0" width="14" height="11" viewBox="0 0 60 30" preserveAspectRatio="none">${UNION_JACK}</svg>` +
+    star(18, 5.5, 1.5, "#C8102E", "#fff", .5) + star(14.5, 11.5, 1.6, "#C8102E", "#fff", .5) +
+    star(21, 10.5, 1.5, "#C8102E", "#fff", .5) + star(18, 19, 1.8, "#C8102E", "#fff", .5)),
+};
+const flagsOf = pair => [pair.slice(0, 3), pair.slice(3)].map(c => `<span class="flag" title="${c}">${FLAG[c] || ""}</span>`).join("");
+
+let soundOn = false, lastSignals = {}, lastData = null, firstLoad = true, seenLocks = new Set(), clockSkew = 0;
+let minStars = 4;
+const openPairs = new Set();   // cards whose details are open on mobile (kept across refreshes)
+const $ = id => document.getElementById(id);
+const bdTime = d => d.toLocaleTimeString("en-US", { timeZone: "Asia/Dhaka", hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true });
+const pairName = p => `${p.slice(0, 3)}/${p.slice(3)}`;
+const signalKey = r => r.signal === "wait" ? "wait" : `${r.signal}:${r.kind}`;
+
+function fmtPrice(pair, p) { return p == null ? "—" : p.toFixed(pair.endsWith("JPY") ? 3 : 4); }
+function fmtChange(c) {
+  if (c == null) return "";
+  return `<span style="color:${c >= 0 ? "var(--up)" : "var(--down)"}">${c >= 0 ? "+" : ""}${c.toFixed(2)}%</span>`;
+}
+
+/* five-segment star gauge */
+function gauge(n) {
+  const r = 21, C = 2 * Math.PI * r, seg = C / 5, gap = 5;
+  const arcs = Array.from({ length: 5 }, (_, i) =>
+    `<circle class="${i < n ? "on" : "off"}" style="--k:${i}" cx="26" cy="26" r="${r}" stroke-dasharray="${(seg - gap).toFixed(2)} ${(C - seg + gap).toFixed(2)}" stroke-dashoffset="${(-(i * seg) - gap / 2).toFixed(2)}"/>`).join("");
+  return `<div class="gauge-wrap"><div class="gauge" title="${BN(n)} স্টার"><svg width="52" height="52" viewBox="0 0 52 52">${arcs}</svg>
+    <div class="val"><b>${BN(n)}<small>★</small></b></div></div>
+    <span class="strength">${n >= 5 ? "খুব শক্তিশালী" : "শক্তিশালী"}</span></div>`;
+}
+
+function sparkArea(values, dir, id) {
+  if (!values || values.length < 2) return "";
+  const w = 300, h = 50, min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
+  const pts = values.map((v, i) => [i / (values.length - 1) * w, h - 4 - (v - min) / span * (h - 10)]);
+  const line = pts.map(p => p.map(n => n.toFixed(1)).join(",")).join(" ");
+  const color = dir === "down" ? "#ff4d6d" : "#00e0a4";
+  const last = pts[pts.length - 1];
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+    <defs><linearGradient id="g${id}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${color}" stop-opacity=".3"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+    <polygon points="0,${h} ${line} ${w},${h}" fill="url(#g${id})"/>
+    <polyline points="${line}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3" fill="${color}"><animate attributeName="r" values="3;5;3" dur="1.4s" repeatCount="indefinite"/></circle>
+  </svg>`;
+}
+
+function tfbar(row, data) {
+  return data.timeframes.map((tf, k) => {
+    let cls = row.timeframes[tf];
+    if (tf === data.confirmTf && row.confirmMove === row.signal) cls = row.signal;
+    return `<div class="tfc ${cls} ${tf === data.confirmTf ? "confirm" : ""}" style="--k:${k}"><i></i><span>${TF_LABEL[tf]} ${ARROW[cls] || "·"}</span></div>`;
+  }).join("");
+}
+
+const ARROW_SVG = {
+  up: `<svg width="22" height="22" viewBox="0 0 20 20"><path d="M10 3l7 8h-4.5v6h-5v-6H3z" fill="currentColor"/></svg>`,
+  down: `<svg width="22" height="22" viewBox="0 0 20 20"><path d="M10 17l7-8h-4.5V3h-5v6H3z" fill="currentColor"/></svg>`,
+};
+
+/* ---------- alert sound: soft bell chime with a small hall echo ----------
+   UP = rising notes, DOWN = falling notes, 5★ = an extra high sparkle on top. */
+let audioCtx = null, chimeBus = null;
+function audioSetup() {
+  audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  if (chimeBus) return chimeBus;
+  const ctx = audioCtx, rate = ctx.sampleRate, len = Math.floor(rate * 1.8);
+  const ir = ctx.createBuffer(2, len, rate);              // generated reverb tail
+  for (let ch = 0; ch < 2; ch++) {
+    const d = ir.getChannelData(ch);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+  }
+  const verb = ctx.createConvolver(); verb.buffer = ir;
+  const wet = ctx.createGain(); wet.gain.value = 0.32;
+  const master = ctx.createGain(); master.gain.value = 0.55;
+  const comp = ctx.createDynamicsCompressor();
+  master.connect(comp); master.connect(verb); verb.connect(wet); wet.connect(comp); comp.connect(ctx.destination);
+  return (chimeBus = master);
+}
+function bell(freq, at, vol = 0.5, decay = 1.4) {
+  const ctx = audioCtx, out = chimeBus;
+  // bell = a few sine partials that fade at different speeds
+  [[1, 1, 1], [2.0, 0.45, 0.6], [3.01, 0.22, 0.4], [4.17, 0.1, 0.25]].forEach(([mul, amp, dk]) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "sine"; o.frequency.value = freq * mul;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol * amp, at + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + decay * dk);
+    o.connect(g).connect(out); o.start(at); o.stop(at + decay * dk + 0.05);
+  });
+}
+function beep(dir, stars = 4) {
+  try {
+    audioSetup();
+    const t = audioCtx.currentTime + 0.03;
+    const notes = dir === "up" ? [659.25, 830.61, 987.77, 1318.5]   // E5 G#5 B5 E6 (rising)
+                               : [1318.5, 987.77, 830.61, 659.25];  // falling
+    notes.forEach((f, k) => bell(f, t + k * 0.09, k === 3 ? 0.55 : 0.4, k === 3 ? 1.8 : 1.1));
+    if (stars >= 5) [2637, 3322.4].forEach((f, k) => bell(f, t + 0.42 + k * 0.07, 0.16, 0.9));
+  } catch (e) {}
+}
+
+/* ---------- ticker tape: built once, then updated in place ---------- */
+let tapeBuilt = false;
+function updateTape(pairs) {
+  const tape = $("tape");
+  if (!tapeBuilt) {
+    const item = r => `<span class="tk mono" data-p="${r.pair}"><span class="mf">${flagsOf(r.pair)}</span><b>${pairName(r.pair)}</b><span class="p"></span><span class="c"></span></span>`;
+    const once = pairs.map(item).join("");
+    tape.innerHTML = once + once;      // doubled for a seamless loop
+    tapeBuilt = true;
+  }
+  for (const r of pairs) {
+    tape.querySelectorAll(`[data-p="${r.pair}"]`).forEach(el => {
+      el.querySelector(".p").textContent = fmtPrice(r.pair, r.price);
+      const c = el.querySelector(".c");
+      if (r.changePct == null) { c.textContent = ""; return; }
+      c.textContent = `${r.changePct >= 0 ? "▲" : "▼"} ${Math.abs(r.changePct).toFixed(2)}%`;
+      c.className = "c " + (r.changePct >= 0 ? "u" : "d");
+    });
+  }
+}
+
+function cardHtml(r, i, data, anim) {
+  const lvl = r.level;
+  const ck = r.checks || {};
+  const kindText = r.kind === "mtf" ? "📊 মাল্টি-টাইমফ্রেম ট্রেন্ড · পুলব্যাক"
+    : r.kind === "fade" ? (CONTEXT_LABEL[ck.context] || "স্ন্যাপ-ব্যাক")
+    : r.kind === "trend" ? (r.nearLevel ? "ট্রেন্ড · লেভেলের কাছে" : "ট্রেন্ড ফলো")
+    : `${KIND_LABEL[r.kind]}${lvl ? " · " + (lvl.strong ? "স্ট্রং " : "") + LEVEL_LABEL[lvl.type] : ""}`;
+  let why;
+  if (r.kind === "mtf") {
+    const w = r.signal === "up" ? "আপ" : "ডাউন";
+    why = `<div class="head"><span>🧭 <b>${BN(ck.agree)}/৫</b> বড় টাইমফ্রেম + ১ মিনিট — সব ${w} ট্রেন্ডে ${r.signal === "up" ? "🐂" : "🐻"}</span></div>` +
+      `<div class="checks">
+        <div>৩+ টাইমফ্রেম ও ১ মিনিট মিলেছে</div>
+        <div>দাম ১ মিনিটের গড়ের (EMA20) কাছে</div>
+        <div>শেষ ক্যান্ডেলে ছোট পুলব্যাক</div>
+      </div>`;
+  } else if (r.kind === "fade") {
+    const pushWord = r.signal === "down" ? "ওপরে" : "নিচে";
+    const isTrend = ck.context === "trend" || ck.context === "trend4";
+    const head = isTrend
+      ? `বড় টাইমফ্রেম ${r.signal === "up" ? "আপ" : "ডাউন"} ট্রেন্ডে — ১ মিনিটে দাম ${pushWord} টেনেছে, ট্রেন্ডের দিকে ফেরার সম্ভাবনা`
+      : `মার্কেট রেঞ্জে — দাম দ্রুত ${pushWord} গেছে${ck.context === "rangeSR" ? " লেভেলে" : ""}, পরের ক্যান্ডেলে ফেরার সম্ভাবনা`;
+    why = `<div class="head"><span>${head}</span></div>` +
+      `<div class="checks">
+        <div>${isTrend ? "মাল্টি-টাইমফ্রেম ট্রেন্ড মিলেছে" : "কোনো ট্রেন্ড নেই (রেঞ্জ)"}</div>
+        ${ck.context === "rangeSR" ? "<div>সাপোর্ট/রেজিস্ট্যান্সে</div>" : ""}
+        <div>গড় থেকে দূরে (${BN(ck.stretch)} ATR)</div>
+        <div>৩ ক্যান্ডেলে জোরালো ধাক্কা</div>
+      </div>`;
+  } else if (r.kind === "trend") {
+    why = `<div class="head"><span><b>${BN(r.match)}/${BN(data.timeframes.length)}</b> টাইমফ্রেম ট্রেডের দিকে</span></div>` +
+      `<div class="checks"><div>ছোট পুলব্যাকের পর</div><div>দাম গড়ের কাছে</div></div>`;
+  } else {
+    const all = Object.keys(CONFIRM_LABEL);
+    why = `<div class="head"><span>কনফার্মেশন <b>${BN(r.confirmations.length)}/${BN(all.length)}</b></span>` +
+      (lvl ? `<span class="lv">${fmtPrice(r.pair, lvl.price)}</span>` : "") + `</div>` +
+      `<div class="checks">${all.map(c => `<div class="${r.confirmations.includes(c) ? "" : "no"}">${CONFIRM_LABEL[c]}</div>`).join("")}</div>`;
+  }
+  return `
+  <div class="card ${r.signal} ${r.stars >= 5 ? "hot" : ""} ${openPairs.has(r.pair) ? "open" : ""} ${anim}" style="--i:${i}">
+    <span class="spot"></span><span class="accent"></span>
+    <span class="wm">${r.signal === "up" ? "UP" : "DOWN"}</span>
+    <div class="c-head">
+      <div class="flags">${flagsOf(r.pair)}</div>
+      <div class="c-title">
+        <div class="pair">${pairName(r.pair)}${r.rank === 1 ? `<span class="pick">🔥 #১ সেরা</span>` : ""}</div>
+        <div class="price mono">${fmtPrice(r.pair, r.price)} ${fmtChange(r.changePct)}</div>
+      </div>
+      ${gauge(r.stars)}
+    </div>
+    <div class="hero">
+      <div class="arrow">${ARROW_SVG[r.signal]}</div>
+      <div class="hero-txt">
+        <div class="kind-line ${r.kind}"><span class="dot"></span><span>${kindText}</span></div>
+        <div class="dir-row">
+          <div class="dir"><span class="emo">${r.signal === "up" ? "📈" : "📉"}</span>${r.signal === "up" ? "UP" : "DOWN"}</div>
+          <div class="expiry" title="পরের ১ মিনিট ক্যান্ডেল"><span>⏱️ ১ মিনিট</span></div>
+        </div>
+      </div>
+    </div>
+    ${r.lock ? `<div class="lockbar" data-entry="${r.lock.entryTime}" data-r1="${r.lock.r1}"></div><div class="mtg-note">🔁 লস হলে পরের মিনিটে (${bdHM(r.lock.entryTime + 60)}) একই দিকে ${r.signal === "up" ? "UP" : "DOWN"} — ১ ধাপ MTG</div>` : ""}
+    <button class="more" data-pair="${r.pair}" aria-expanded="${openPairs.has(r.pair)}">
+      <span>টাইমফ্রেম ও বিস্তারিত</span><i>▾</i></button>
+    <div class="details">
+      <div class="tfbar">${tfbar(r, data)}</div>
+      <div class="why">${why}</div>
+      <div class="chart">${sparkArea(r.spark, r.signal, i)}
+        <div class="levels mono">
+          <span class="s">${r.support ? `S <b>${fmtPrice(r.pair, r.support.price)}</b>` : ""}</span>
+          <span>শেষ ৬০ মিনিট</span>
+          <span class="r">${r.resistance ? `R <b>${fmtPrice(r.pair, r.resistance.price)}</b>` : ""}</span>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ---------- signal results (live record from the server) ---------- */
+const RES_LABEL = { win: "WIN", loss: "LOSS", draw: "ড্র", void: "বাতিল", pending: "চলছে…",
+  mtgWin: "MTG WIN", mtgLoss: "MTG LOSS", mtgDraw: "MTG ড্র", mtgPending: "MTG পেন্ডিং" };
+const RES_CLASS = { mtgWin: "win", mtgLoss: "loss", mtgDraw: "draw", mtgPending: "pending" };
+const bdHM = t => new Date(t * 1000).toLocaleTimeString("en-US", { timeZone: "Asia/Dhaka", hour: "numeric", minute: "2-digit", hour12: true });
+
+function resTile(label, s, payout) {
+  const won = s.win + s.mtgWin, done = won + s.mtgLoss + s.mtgDraw, /* MTG draw = first trade lost */ pct = done ? Math.round(won / done * 100) : null;
+  const p = payout || 0.85, m = (1 + p) / p, beMtg = (1 + m) / (1 + m + p), be = 1 / (1 + p);
+  const C = 2 * Math.PI * 25, off = C * (1 - (pct ?? 0) / 100);
+  return `<div class="tile">
+    <div class="wr"><svg width="62" height="62" viewBox="0 0 62 62">
+      <circle class="bg2" cx="31" cy="31" r="25" ${done ? "" : 'style="stroke:rgba(255,255,255,.08)"'}/>
+      <circle class="fg" cx="31" cy="31" r="25" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"/></svg>
+      <div class="pc">${pct == null ? "—" : BN(pct) + "%"}</div></div>
+    <div>
+      <div class="tt">${label}</div>
+      <div class="nums"><span class="w"><b>${BN(s.win)}</b>WIN</span><span class="w"><b>${BN(s.mtgWin)}</b>MTG WIN</span><span class="l"><b>${BN(s.mtgLoss)}</b>MTG LOSS</span>${s.draw + s.mtgDraw ? `<span class="d"><b>${BN(s.draw + s.mtgDraw)}</b>ড্র</span>` : ""}</div>
+      <div class="be">MTG সহ লাভের জন্য দরকার ~${BN(Math.round(beMtg * 100))}% জয় · MTG ছাড়া ~${BN(Math.round(be * 100))}%${s.mtgPending ? ` · ${BN(s.mtgPending)}টা MTG পেন্ডিং` : ""}</div>
+    </div></div>`;
+}
+
+const RES_SHOW = 10;   // only the last 10 signals are shown
+function renderResults(data) {
+  const R = data.results;
+  if (!R) return;
+  const list = R.recent.filter(t => t.final && t.final !== "pending" && t.final !== "void").slice(0, RES_SHOW);   // last 10 with a result
+  const count = { win: 0, mtgWin: 0, mtgLoss: 0, draw: 0, mtgDraw: 0, mtgPending: 0, ...list.reduce((a, t) => (a[t.final] = (a[t.final] || 0) + 1, a), {}) };
+  $("res-sum").innerHTML = resTile("১ মিনিট + ১ ধাপ MTG · শেষ ১০টা", count, data.payout);
+  const rows = list;
+  const badge = res => `<span class="badge ${RES_CLASS[res] || res}">${RES_LABEL[res] || res}</span>`;
+  $("res-list").innerHTML = list.length
+    ? `<div class="rrow head"><span>সময়</span><span>পেয়ার</span><span>দিক</span><span>স্টার</span><span>এন্ট্রি দাম</span><span>রেজাল্ট (MTG সহ)</span></div>` +
+      rows.map(t => `<div class="rrow">
+        <span class="tm">${bdHM(t.entryTime)}</span>
+        <span class="pr"><span class="mf">${flagsOf(t.pair)}</span>${pairName(t.pair)}</span>
+        <span class="dr ${t.dir}">${t.dir === "up" ? "▲ UP" : "▼ DOWN"}</span>
+        <span class="st">${"★".repeat(t.stars)}</span>
+        <span class="ep">${t.entryPrice == null ? "—" : fmtPrice(t.pair, t.entryPrice)}</span>
+        <span class="c1">${badge(t.final)}</span>
+      </div>`).join("")
+    : `<div class="res-empty">এখনো কোনো রেজাল্ট নেই। নতুন ৪★/৫★ সিগন্যাল এলেই এখানে রেকর্ড হবে — পরের ক্যান্ডেল বন্ধ হলে WIN/LOSS দেখাবে।</div>`;
+}
+
+function nearestHtml(signals, data) {
+  const win = r => (r.checks || {}).winPct || 0;
+  const best = signals.filter(r => !r.stale && win(r)).sort((a, b) => win(b) - win(a) || b.score - a.score)[0];
+  if (!best) return "<br>রাডার স্ক্যান করছে…";
+  const pct = Math.min(99, Math.round(win(best) / 60 * 100));
+  return `<div class="near"><div class="near-top"><span>সবচেয়ে কাছের সেটআপ: <b>${pairName(best.pair)}</b> ${best.signal === "up" ? "▲ UP" : "▼ DOWN"}</span><b class="mono">${BN(pct)}%</b></div>
+    <div class="near-bar"><i style="width:${pct}%"></i></div><div class="near-note">জয়ের সম্ভাবনা এখন ~${BN(win(best))}% — ৬০% হলেই সিগন্যাল আসবে</div></div>`;
+}
+
+function render(data) {
+  const signals = data.pairs.filter(r => r.signal !== "wait");
+  updateTape(data.pairs);
+
+  // cards = locked signals: shown ~10 s before the candle, kept for the whole trade minute
+  const byPair = Object.fromEntries(data.pairs.map(r => [r.pair, r]));
+  const shown = (data.locked || []).filter(t => t.stars >= minStars).map(t => ({
+    ...(byPair[t.pair] || { pair: t.pair, timeframes: {}, spark: [] }),
+    signal: t.dir, kind: t.kind, stars: t.stars, checks: t.checks || {}, strong: true, lock: t,
+  }));
+  const fresh = new Set(shown.filter(r => !seenLocks.has(r.lock.id)).map(r => r.lock.id));
+  if (firstLoad) fresh.clear();
+  shown.forEach((r, i) => r.rank = i === 0 ? 1 : 0);
+  const allStale = data.pairs.every(r => r.stale);
+  $("shown-count").textContent = BN(shown.length);
+
+  $("cards").innerHTML = shown.length
+    ? shown.map((r, i) => cardHtml(r, i, data, fresh.has(r.lock.id) ? "new" : firstLoad ? "enter" : "")).join("")
+    : `<div class="empty"><div class="radar"></div>${allStale
+        ? "মার্কেট এখন বন্ধ — সোমবার আবার স্ক্যান শুরু হবে।"
+        : "প্রতি মিনিটের শেষ ১০ সেকেন্ডে পরের মিনিটের সিগন্যাল আসবে।<br>৩টা টাইমফ্রেম + ১ মিনিট মিললেই দেখাবে — রাডার স্ক্যান করছে…"}</div>`;
+  tickLocks();
+
+  renderResults(data);
+  const errs = Object.entries(data.errors || {});
+  $("err").textContent = errs.length ? "ডেটা আনতে সমস্যা (পুরোনো ডেটা দেখানো হচ্ছে, একটু পরে আবার চেষ্টা হবে): " + errs.map(([k, v]) => `${k}: ${v}`).join(" · ") : "";
+  const t = bdTime(new Date(data.serverTime * 1000));
+  $("status").innerHTML = allStale ? `<span class="status-dot idle"></span>মার্কেট বন্ধ`
+    : `<span class="status-dot ${errs.length ? "bad" : ""}"></span>লাইভ<span class="st-time"> · <span class="mono">${t}</span></span>`;
+
+  const newTop = shown.filter(r => fresh.has(r.lock.id));
+  shown.forEach(r => seenLocks.add(r.lock.id));
+  const loud = newTop[0];
+  if (soundOn && loud) beep(loud.signal, loud.stars);
+  if (notifyOn) newTop.slice(0, 3).forEach(notifySignal);
+  lastSignals = Object.fromEntries(data.pairs.map(r => [r.pair, signalKey(r)]));
+  firstLoad = false;
+}
+
+async function load() {
+  try {
+    const res = await fetch("/api/signals", { cache: "no-store" });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    lastData = data;
+    clockSkew = data.serverTime - Date.now() / 1000;
+    render(data);
+  } catch (e) {
+    $("status").innerHTML = `<span class="status-dot bad"></span>সংযোগ নেই`;
+    $("err").textContent = "সার্ভারের সাথে সংযোগ হচ্ছে না — server.py চালু আছে কিনা দেখুন। (" + e.message + ")";
+  }
+}
+
+/* ---------- clock + countdown ring (smooth) ---------- */
+function frame() {
+  const now = new Date();
+  const ms = now.getSeconds() * 1000 + now.getMilliseconds();
+  $("ring").style.strokeDashoffset = (RING_LEN * (1 - ms / 60000)).toFixed(2);
+  const left = Math.ceil((60000 - ms) / 1000) % 60;
+  $("countdown").textContent = String(left).padStart(2, "0");
+  const hot = left > 0 && left <= 10;
+  $("ring-box").classList.toggle("hot", hot);
+  $("ring-msg").textContent = hot ? "এন্ট্রির জন্য তৈরি হোন" : "শুরু হতে বাকি";
+  $("clock").textContent = bdTime(now);
+  requestAnimationFrame(frame);
+}
+
+function segment(id, onPick) {
+  $(id).addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    $(id).querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+    onPick(b.dataset.v);
+    if (lastData) render(lastData);
+  });
+}
+/* mobile: open / close a card's details */
+$("cards").addEventListener("click", e => {
+  const b = e.target.closest(".more");
+  if (!b) return;
+  const p = b.dataset.pair, card = b.closest(".card");
+  const open = !openPairs.has(p);
+  open ? openPairs.add(p) : openPairs.delete(p);
+  card.classList.toggle("open", open);
+  b.setAttribute("aria-expanded", open);
+});
+
+/* cursor spotlight on cards */
+$("cards").addEventListener("pointermove", e => {
+  const card = e.target.closest(".card");
+  if (!card) return;
+  const b = card.getBoundingClientRect();
+  card.style.setProperty("--mx", (e.clientX - b.left) + "px");
+  card.style.setProperty("--my", (e.clientY - b.top) + "px");
+});
+
+segment("star-seg", v => minStars = +v);
+
+$("sound-btn").onclick = () => {
+  soundOn = !soundOn;
+  $("sound-btn").textContent = "🔔 শব্দ: " + (soundOn ? "চালু" : "বন্ধ");
+  $("sound-btn").classList.toggle("on", soundOn);
+  if (soundOn) beep("up", 5);
+};
+/* ---------- notifications (work while the site is minimised) ---------- */
+let notifyOn = false, swReg = null;
+const canNotify = () => "Notification" in window && "serviceWorker" in navigator && window.isSecureContext;
+
+async function getSW() {
+  if (swReg) return swReg;
+  await navigator.serviceWorker.register("sw.js");
+  return (swReg = await navigator.serviceWorker.ready);
+}
+function notifySignal(r) {
+  const up = r.signal === "up";
+  const kind = r.kind === "mtf" ? "মাল্টি-টাইমফ্রেম ট্রেন্ড" : r.kind === "fade" ? (CONTEXT_LABEL[(r.checks || {}).context] || "স্ন্যাপ-ব্যাক")
+    : r.kind === "trend" ? "ট্রেন্ড ফলো" : KIND_LABEL[r.kind] || "";
+  const msg = {
+    type: "signal",
+    title: `${up ? "▲" : "▼"} ${pairName(r.pair)} ${up ? "UP" : "DOWN"} · ${BN(r.stars)}★`,
+    body: `পরের ১ মিনিট · ${kind} · দাম ${fmtPrice(r.pair, r.price)}`,
+    tag: r.pair, url: "/",
+  };
+  getSW().then(reg => reg.active ? reg.active.postMessage(msg) : reg.showNotification(msg.title, msg)).catch(() => {});
+}
+function setNotifyUI() {
+  const b = $("notify-btn");
+  b.textContent = "📲 নোটিফিকেশন: " + (notifyOn ? "চালু" : "বন্ধ");
+  b.classList.toggle("on", notifyOn);
+}
+async function enableNotify(fromClick) {
+  if (!canNotify()) {
+    if (fromClick) alert("এই ব্রাউজারে নোটিফিকেশন চালু করা যাচ্ছে না।\n\nমোবাইলে নোটিফিকেশনের জন্য ওয়েবসাইটটা HTTPS লিংকে (অনলাইনে) খুলতে হবে। iPhone-এ আগে Share → \"Add to Home Screen\" করে অ্যাপ হিসেবে খুলতে হবে।");
+    return;
+  }
+  const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+  if (perm !== "granted") {
+    if (fromClick) alert("নোটিফিকেশনের অনুমতি দেওয়া হয়নি। ব্রাউজারের সেটিংস থেকে এই সাইটের Notifications \"Allow\" করুন।");
+    notifyOn = false; localStorage.removeItem("ts-notify"); setNotifyUI(); return;
+  }
+  await getSW();
+  notifyOn = true; localStorage.setItem("ts-notify", "1"); setNotifyUI();
+  if (fromClick) (await getSW()).showNotification("✅ নোটিফিকেশন চালু হয়েছে", {
+    body: "নতুন ৪★/৫★ সিগন্যাল এলে এখানে জানানো হবে — ওয়েবসাইট মিনিমাইজ থাকলেও।",
+    icon: "icon-192.png", badge: "favicon.png", tag: "ts-welcome",
+  });
+}
+$("notify-btn").onclick = () => {
+  if (notifyOn) { notifyOn = false; localStorage.removeItem("ts-notify"); setNotifyUI(); }
+  else enableNotify(true);
+};
+setNotifyUI();
+if (localStorage.getItem("ts-notify") && canNotify() && Notification.permission === "granted") enableNotify(false);
+
+$("refresh-btn").onclick = () => {
+  const b = $("refresh-btn");
+  b.classList.remove("spin"); void b.offsetWidth; b.classList.add("spin");
+  load();
+};
+
+requestAnimationFrame(frame);
+load(); setInterval(load, REFRESH_MS);
+// extra loads right after the lock (second 50/54) and right after the minute turns (results)
+(function timedLoads() {
+  const sec = (Date.now() / 1000 + clockSkew) % 60;
+  const marks = [51.5, 55.5, 3, 7, 11, 16, 22];
+  const wait = Math.min(...marks.map(m => ((m - sec) % 60 + 60) % 60 || 60));
+  setTimeout(() => { load(); timedLoads(); }, wait * 1000);
+})();
+// live countdown on each locked card
+function tickLocks() {
+  const now = Date.now() / 1000 + clockSkew;
+  document.querySelectorAll("[data-entry]").forEach(el => {
+    const e = +el.dataset.entry, card = el.closest(".card");
+    if (now < e) {
+      el.innerHTML = `⏳ এন্ট্রি <b class="mono">${bdHM(e)}</b> — <b class="mono">${BN(Math.ceil(e - now))}</b> সেকেন্ড পরে`;
+      el.className = "lockbar wait";
+    } else if (now < e + 60) {
+      el.innerHTML = `🟢 ট্রেড চলছে — <b class="mono">${BN(Math.ceil(e + 60 - now))}</b> সেকেন্ড বাকি`;
+      el.className = "lockbar run";
+    } else if (now < e + 120 && el.dataset.r1 === "loss") {
+      el.innerHTML = `🔁 ১ম ট্রেড লস — <b>MTG ট্রেড চলছে</b> · <b class="mono">${BN(Math.ceil(e + 120 - now))}</b> সেকেন্ড বাকি`;
+      el.className = "lockbar mtg";
+      card && card.classList.add("in-mtg");
+    } else if (now < e + 120 && el.dataset.r1 === "pending") {
+      el.innerHTML = `⌛ ১ম ট্রেড শেষ — রেজাল্ট দেখা হচ্ছে… <small>(লস হলে এখনই একই দিকে MTG)</small>`;
+      el.className = "lockbar check";
+    } else {
+      el.innerHTML = "✔ শেষ — রেজাল্ট নিচে দেখুন";
+      el.className = "lockbar done";
+      if (card && !card.classList.contains("gone")) { card.classList.add("gone"); setTimeout(load, 1500); }
+    }
+  });
+}
+setInterval(tickLocks, 250);
+</script>
+</body>
+</html>
