@@ -12,7 +12,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="image" href="logo.webp" type="image/webp">
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700;800&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
   @property --angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
   :root {
@@ -71,6 +73,7 @@
   /* ---------- header ---------- */
   header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 28px; }
   .brand { display: flex; align-items: center; gap: 14px; }
+  .brand picture { display: block; flex: none; }
   .logo { height: 108px; width: auto; display: block; margin: -18px -6px -18px -10px; flex: none;
     filter: drop-shadow(0 6px 18px rgba(0, 0, 0, .55)) drop-shadow(0 0 22px rgba(90, 220, 60, .18));
     animation: logoFloat 5s ease-in-out infinite; }
@@ -178,6 +181,9 @@
   .tk .flag { position: relative; }
   .c-title { min-width: 0; flex: 1; }
   .pair { display: flex; align-items: center; gap: 7px; font: 700 19px "Space Grotesk", sans-serif; letter-spacing: .4px; line-height: 1.2; }
+  .otc { margin-left: 5px; font: 700 9.5px "Space Grotesk", sans-serif; letter-spacing: .6px; color: #fff; background: linear-gradient(90deg, #8b5cf6, #d946ef); padding: 1px 6px; border-radius: 5px; vertical-align: middle; }
+  .otcst { font: 600 11px "Hind Siliguri", sans-serif; letter-spacing: 0; padding: 2px 9px; border-radius: 99px; vertical-align: middle; background: rgba(139,92,246,.15); color: #c4b5fd; border: 1px solid rgba(139,92,246,.35); }
+  .otcst.bad { background: rgba(255,80,80,.1); color: #fca5a5; border-color: rgba(255,80,80,.3); }
   .pick { white-space: nowrap; font: 600 10.5px "Hind Siliguri", sans-serif; letter-spacing: 0; color: #1b1300; background: linear-gradient(90deg, var(--gold), #ffe08a); padding: 1px 7px; border-radius: 99px; }
   .price { font-size: 12.5px; color: var(--muted); margin-top: 1px; }
 
@@ -248,12 +254,51 @@
 
   /* ---------- empty / radar ---------- */
   .empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 48px 20px; color: var(--muted); text-align: center; }
-  .radar { width: 130px; height: 130px; border-radius: 50%; position: relative; overflow: hidden;
-    background: radial-gradient(circle, transparent 0 24%, rgba(0, 224, 164, .14) 25% 25.6%, transparent 26% 49%, rgba(0, 224, 164, .14) 50% 50.6%, transparent 51% 74%, rgba(0, 224, 164, .14) 75% 75.6%, transparent 76%);
-    border: 1px solid rgba(0, 224, 164, .3); }
-  .radar::before { content: ""; position: absolute; inset: 0; border-radius: 50%;
-    background: conic-gradient(from 0deg, rgba(0, 224, 164, .55), transparent 25%); animation: sweep 2.6s linear infinite; }
-  .radar::after { content: ""; position: absolute; width: 6px; height: 6px; border-radius: 50%; background: var(--up); top: 30%; left: 62%; box-shadow: 0 0 10px var(--up); animation: pulse 1.3s infinite; }
+  /* signal scanner: a radar sweeping over a candle chart, timeframes lighting up as it passes */
+  .scanner { width: 260px; max-width: 72vw; aspect-ratio: 1; position: relative; }
+  .scanner svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .scanner::before { content: ""; position: absolute; inset: 12%; border-radius: 50%; background: radial-gradient(circle, rgba(0,224,164,.10), transparent 70%); filter: blur(8px); animation: scBreath 4s ease-in-out infinite; }
+  @keyframes scBreath { 50% { transform: scale(1.08); opacity: .6; } }
+  .sc-spin { transform-box: view-box; transform-origin: 50% 50%; animation: sweep 4s linear infinite; }
+  .sc-spin-slow { transform-box: view-box; transform-origin: 50% 50%; animation: sweep 40s linear infinite reverse; }
+  .sc-hit { opacity: .28; animation: scHit 4s linear infinite; }
+  @keyframes scHit { 0% { opacity: 1; } 35% { opacity: .28; } 100% { opacity: .28; } }
+  .sc-tf { fill: #4b5574; font: 700 11px "JetBrains Mono", monospace; animation: scTf 4s linear infinite; }
+  @keyframes scTf { 0% { fill: #00e0a4; } 30% { fill: #4b5574; } 100% { fill: #4b5574; } }
+  .sc-blip { transform-box: fill-box; transform-origin: center; opacity: .12; animation: scBlip 4s linear infinite; }
+  @keyframes scBlip { 0% { opacity: 1; transform: scale(1.5); } 8% { transform: scale(1); } 60% { opacity: .5; } 100% { opacity: .12; } }
+  .sc-ping { transform-box: fill-box; transform-origin: center; opacity: 0; animation: scPing 4s ease-out infinite; }
+  @keyframes scPing { 0% { opacity: .9; transform: scale(.4); } 45% { opacity: 0; transform: scale(2.6); } 100% { opacity: 0; } }
+  .sc-lock { transform-box: fill-box; transform-origin: center; animation: scLock 1.6s ease-in-out infinite; }
+  @keyframes scLock { 50% { transform: scale(.82); } }
+  .sc-core { animation: pulse 1.4s infinite; }
+  .scan-now { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; min-height: 30px;
+    font: 600 13px "Space Grotesk", sans-serif; color: var(--text); }
+  .scan-now .mf { display: inline-flex; } .scan-now .mf .flag { width: 18px; height: 18px; } .scan-now .mf .flag + .flag { margin-left: -6px; }
+  .scan-now .lens { animation: scLens 1.2s ease-in-out infinite; display: inline-block; }
+  @keyframes scLens { 50% { transform: translate(2px, -2px) rotate(-12deg); } }
+  .scan-tfs { display: inline-flex; gap: 4px; }
+  .scan-tfs i { font: 700 10px "JetBrains Mono", monospace; font-style: normal; padding: 2px 6px; border-radius: 6px;
+    background: rgba(255,255,255,.05); color: #6b7593; animation: tfIn .35s both; }
+  .scan-tfs i.u { color: var(--up); background: var(--up-soft); } .scan-tfs i.d { color: var(--down); background: var(--down-soft); }
+  @keyframes tfIn { from { opacity: 0; transform: translateY(5px) scale(.8); } }
+  .scan-n { font: 600 11px "JetBrains Mono", monospace; color: var(--muted); }
+  .scan-msg { font-size: 13.5px; line-height: 1.6; }
+  .scan-title { font: 700 15px "Hind Siliguri", sans-serif; color: var(--up); letter-spacing: .2px; }
+  .scan-title .dots::after { content: ""; animation: dots 1.5s steps(4) infinite; }
+  @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+
+  /* name built from candlesticks */
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .wordmark { display: inline-flex; }
+  .wordmark svg { height: 33px; width: auto; display: block; overflow: visible; filter: drop-shadow(0 0 10px rgba(0,224,164,.18)); }
+  .wm-c { transform-box: fill-box; transform-origin: 50% 100%; animation: wmGrow .55s cubic-bezier(.2,1.5,.4,1) both; }
+  @keyframes wmGrow { from { transform: scaleY(0); opacity: 0; } }
+  .wm-sheen { animation: wmSheen 6s ease-in-out infinite; }
+  @keyframes wmSheen { 0%, 55% { transform: translateX(-160px); } 100% { transform: translateX(var(--wm-w)); } }
+  .wm-live { transform-box: fill-box; transform-origin: 50% 100%; animation: wmLive 1.1s ease-in-out infinite alternate; }
+  @keyframes wmLive { from { transform: scaleY(.55); } to { transform: scaleY(1.1); } }
+  @media (prefers-reduced-motion: reduce) { .scanner *, .wordmark * { animation: none !important; } .sc-hit, .sc-blip { opacity: .8; } }
   @keyframes sweep { to { transform: rotate(360deg); } }
 
   .err { margin-top: 14px; color: var(--down); font-size: 13px; }
@@ -306,6 +351,7 @@
 
   @media (max-width: 900px) {
     h1 { font-size: 24px; }
+    .wordmark svg { height: 32px; }
   }
   @media (max-width: 640px) {
     body { font-size: 14px; }
@@ -314,6 +360,8 @@
     .brand { gap: 10px; }
     .logo { height: 70px; margin: -12px -4px -12px -8px; }
     h1 { font-size: 20px; gap: 7px; }
+    .wordmark svg { height: 24px; }
+    .scanner { width: 210px; }
     h1 .tag { font-size: 8.5px; padding: 2px 7px 2px 15px; }
     .sub { display: none; }
     .hud { width: 100%; display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 7px; }
@@ -410,19 +458,177 @@
   .dir .emo { font-size: .62em; margin-right: 6px; line-height: 1; }
   .mtg-note { margin: 5px 0 0; font-size: 11.5px; text-align: center; color: var(--dim); }
   @media (max-width: 640px) { .mtg-note { font-size: 10.5px; margin-top: 4px; } }
+  .chart svg.candles { min-height: 118px; }
+  @media (max-width: 640px) { .chart svg.candles { min-height: 100px; } }
+  .candles .ct { font: 500 8.5px "JetBrains Mono", monospace; fill: rgba(255,255,255,.38); }
+  .candles .ct.now { font-family: "Hind Siliguri", sans-serif; font-size: 9px; fill: #ffd166; }
+  .candles .ce { font: 600 8.5px "Hind Siliguri", sans-serif; fill: #ffd166; }
+  .candles .live-candle rect { animation: candlePulse 1.4s ease-in-out infinite; }
+  @keyframes candlePulse { 50% { opacity: .55; } }
+
+  /* ================= trading-terminal look ================= */
+  /* live candlestick chart behind the page */
+  #bgchart { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .5;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 18%, #000 82%, transparent 100%);
+            mask-image: linear-gradient(180deg, transparent 0, #000 18%, #000 82%, transparent 100%); }
+  .bg::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse 70% 55% at 50% 40%, rgba(5, 8, 15, .55), rgba(5, 8, 15, .2) 70%, transparent); }
+  .orb { opacity: .16; }
+
+  /* ticker tape label */
+  .tape { position: relative; }
+  .tape-lbl { position: absolute; left: 0; top: 0; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 7px; padding: 0 16px 0 14px;
+    font: 800 11px "JetBrains Mono", monospace; letter-spacing: 1.4px; color: #04110c;
+    background: linear-gradient(90deg, var(--up), #7dffd8); box-shadow: 8px 0 18px rgba(5, 8, 15, .9);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%); }
+  .tape-lbl i { width: 7px; height: 7px; border-radius: 50%; background: #04110c; animation: pulse 1.2s infinite; }
+
+  /* market sessions */
+  .pulse { margin-top: 18px; display: flex; align-items: stretch; gap: 10px; padding: 8px; border-radius: 18px; overflow: hidden; }
+  .pulse-title { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 4px 12px 4px 8px; border-right: 1px solid var(--line); }
+  .pulse-title b { font: 700 13.5px "Hind Siliguri", sans-serif; display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+  .pulse-title small { font: 600 10.5px "JetBrains Mono", monospace; color: var(--dim); letter-spacing: .5px; white-space: nowrap; }
+  .pulse-title .hv { font: 700 10.5px "Hind Siliguri", sans-serif; color: #1b1300; background: linear-gradient(90deg, #ff9f43, var(--gold)); padding: 1px 8px; border-radius: 99px; animation: beat 1.6s infinite; white-space: nowrap; }
+  .sessions { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; min-width: 0; }
+  .ses { position: relative; padding: 8px 11px 9px; border-radius: 12px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line); overflow: hidden; min-width: 0; }
+  .ses.open { background: linear-gradient(135deg, rgba(0, 224, 164, .10), rgba(255, 255, 255, .02)); border-color: rgba(0, 224, 164, .32); }
+  .ses-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .ses-name { font: 700 13px "Hind Siliguri", sans-serif; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+  .ses-name i { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); flex: none; }
+  .ses.open .ses-name i { background: var(--up); box-shadow: 0 0 8px var(--up); animation: pulse 1.4s infinite; }
+  .ses-st { font: 700 10px "JetBrains Mono", monospace; letter-spacing: .6px; color: var(--dim); }
+  .ses.open .ses-st { color: var(--up); }
+  .ses-time { font: 600 11px "JetBrains Mono", monospace; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ses-left { font-size: 11px; color: var(--dim); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ses.open .ses-left { color: #a7f3d0; }
+  .ses-bar { position: absolute; left: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--up), #7dffd8); box-shadow: 0 0 8px var(--up); transition: width 1s; }
+
+  /* section heading with a candle icon and a chart rule */
+  .bar { position: relative; padding-bottom: 12px; }
+  .bar::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+    background: linear-gradient(90deg, var(--up), rgba(139, 123, 255, .5) 40%, transparent); opacity: .45; }
+  .h-ic { display: inline-flex; width: 26px; height: 26px; border-radius: 8px; align-items: center; justify-content: center;
+    background: rgba(0, 224, 164, .1); border: 1px solid rgba(0, 224, 164, .3); }
+
+  /* chart grid inside cards and the results panel */
+  .card { background:
+      linear-gradient(rgba(140, 160, 210, .045) 1px, transparent 1px) 0 0 / 100% 24px,
+      linear-gradient(90deg, rgba(140, 160, 210, .045) 1px, transparent 1px) 0 0 / 24px 100%,
+      linear-gradient(180deg, rgba(20, 28, 48, .86), rgba(10, 15, 27, .88)); }
+  .results { background:
+      linear-gradient(rgba(140, 160, 210, .035) 1px, transparent 1px) 0 0 / 100% 28px,
+      linear-gradient(90deg, rgba(140, 160, 210, .035) 1px, transparent 1px) 0 0 / 28px 100%,
+      var(--glass); }
+  .hud .panel { background: linear-gradient(180deg, rgba(20, 28, 48, .8), rgba(10, 15, 27, .8)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05); }
+
+  @media (max-width: 900px) {
+    .sessions { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 640px) {
+    .tape-lbl { font-size: 9.5px; padding: 0 12px 0 9px; letter-spacing: 1px; }
+    .pulse { margin-top: 10px; flex-direction: column; gap: 6px; padding: 7px; border-radius: 14px; }
+    .pulse-title { flex-direction: row; align-items: center; justify-content: space-between; border-right: 0; padding: 0 4px; }
+    .sessions { gap: 6px; }
+    .ses { padding: 6px 9px 7px; }
+    .ses-name { font-size: 12px; } .ses-time { font-size: 10px; margin-top: 1px; } .ses-left { display: none; }
+    .ses-st { font-size: 9px; }
+    .h-ic { width: 22px; height: 22px; }
+  }
+
+  /* ================= signal ticket card ================= */
+  .card.tc { padding: 16px 16px 12px; border-radius: 20px;
+    background: linear-gradient(165deg, rgba(24, 32, 54, .93), rgba(10, 15, 27, .95)); }
+  .card.tc::after { opacity: .5; }
+  .tc-head { display: flex; align-items: center; gap: 12px; }
+  .card.tc:has(.tc-ribbon) { padding-top: 24px; }
+  .tc-ribbon { position: absolute !important; top: 0; left: 50%; transform: translateX(-50%); z-index: 3 !important; white-space: nowrap;
+    font: 700 10.5px "Hind Siliguri", sans-serif; color: #1b1300; padding: 2px 12px 3px; border-radius: 0 0 10px 10px;
+    background: linear-gradient(90deg, var(--gold), #ffe08a); box-shadow: 0 4px 14px rgba(255, 201, 77, .35); }
+  .tc-title { flex: 1; min-width: 0; }
+  .tc-stars { flex: none; text-align: right; line-height: 1; }
+  .tc-stars i { font-style: normal; font-size: 14px; letter-spacing: 1px; color: rgba(255, 255, 255, .13); }
+  .tc-stars i.on { color: var(--gold); text-shadow: 0 0 8px rgba(255, 201, 77, .55); }
+  .tc-stars small { display: block; margin-top: 4px; font-size: 10px; color: var(--gold); opacity: .85; white-space: nowrap; }
+  .card.enter .tc-stars i.on { animation: starIn .4s cubic-bezier(.2, 1.6, .4, 1) both; }
+  .tc-stars i:nth-child(2) { animation-delay: .08s; } .tc-stars i:nth-child(3) { animation-delay: .16s; }
+  .tc-stars i:nth-child(4) { animation-delay: .24s; } .tc-stars i:nth-child(5) { animation-delay: .32s; }
+  @keyframes starIn { from { transform: scale(0) rotate(-90deg); opacity: 0; } }
+
+  .tc-dir { position: relative; overflow: hidden; margin: 14px 0 10px; padding: 12px 14px; border-radius: 16px; display: flex; align-items: center; gap: 13px;
+    background: linear-gradient(115deg, color-mix(in srgb, var(--c) 24%, transparent), color-mix(in srgb, var(--c) 4%, transparent) 72%);
+    border: 1px solid color-mix(in srgb, var(--c) 36%, transparent); }
+  .tc-dir::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; pointer-events: none;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .1), transparent); transform: skewX(-18deg);
+    animation: shine 5s ease-in-out infinite; animation-delay: calc(var(--i, 0) * .35s); }
+  .tc-arrow { flex: none; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; color: #04110c;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--c) 75%, #fff), var(--c));
+    box-shadow: 0 8px 24px -6px var(--c), 0 0 0 4px color-mix(in srgb, var(--c) 14%, transparent); }
+  .card.down .tc-arrow { color: #1a0509; }
+  .tc-arrow svg { animation: nudge 1.3s ease-in-out infinite; }
+  .card.down .tc-arrow svg { animation-name: nudge-d; }
+  .tc-dir-txt { flex: 1; min-width: 0; }
+  .tc-word { display: flex; align-items: center; gap: 8px; font: 700 31px "Space Grotesk", sans-serif; letter-spacing: 2px; line-height: 1; color: var(--c);
+    text-shadow: 0 0 24px color-mix(in srgb, var(--c) 50%, transparent); white-space: nowrap; }
+  .tc-word span { font-size: 18px; }
+  .tc-sub { margin-top: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tc-sub b { color: var(--text); font-weight: 600; }
+  .tc-exp { flex: none; width: 50px; height: 50px; border-radius: 50%; display: grid; place-content: center; text-align: center; line-height: 1.05;
+    border: 2px solid color-mix(in srgb, var(--c) 55%, transparent); background: rgba(0, 0, 0, .25); }
+  .tc-exp b { font: 700 18px "Space Grotesk", sans-serif; color: var(--text); }
+  .tc-exp small { font-size: 9.5px; color: var(--muted); }
+
+  .tc .lockbar { position: relative; overflow: hidden; isolation: isolate; margin: 0; padding: 8px 10px; border-radius: 12px; font-size: 12.5px; }
+  .tc .lockbar::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; z-index: -1; width: calc(var(--p, 0) * 100%);
+    background: currentColor; opacity: .14; transition: width .25s linear; }
+  .tc .lockbar.done::before, .tc .lockbar.check::before { width: 100%; opacity: .06; }
+
+  .tc-chart { position: relative; margin-top: 10px; padding: 8px 6px 0; border-radius: 14px; border: 1px solid var(--line);
+    background:
+      linear-gradient(rgba(140, 160, 210, .06) 1px, transparent 1px) 0 0 / 100% 22px,
+      linear-gradient(90deg, rgba(140, 160, 210, .06) 1px, transparent 1px) 0 0 / 22px 100%,
+      rgba(0, 0, 0, .22); }
+  .tc-chart::before { content: "১ মিনিট চার্ট"; position: absolute; top: 6px; right: 9px; font-size: 10px; color: var(--dim); }
+  .tc-tfs-head { margin: 11px 2px 6px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tc-tfs-head b { color: var(--text); }
+  .tc-tfs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+  .tc-tf { text-align: center; padding: 5px 0 4px; border-radius: 9px; font: 700 10.5px "JetBrains Mono", monospace; color: var(--dim);
+    background: rgba(255, 255, 255, .04); border: 1px solid transparent; }
+  .tc-tf b { display: block; margin-top: 1px; font-size: 10px; }
+  .tc-tf.u { color: var(--up); background: var(--up-soft); border-color: rgba(0, 224, 164, .25); }
+  .tc-tf.d { color: var(--down); background: var(--down-soft); border-color: rgba(255, 77, 109, .25); }
+  .card.enter .tc-tf { animation: tfIn .35s both; animation-delay: calc(var(--i) * 50ms + var(--k) * 60ms + .2s); }
+  .tc-mtg { margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--line); font-size: 11.5px; color: var(--dim); text-align: center; }
+  .tc-mtg b { color: var(--muted); font-weight: 600; }
+
+  @media (max-width: 640px) {
+    .card.tc { padding: 11px 12px 9px; border-radius: 18px; }
+    .card.tc:has(.tc-ribbon) { padding-top: 20px; }
+    .tc-ribbon { font-size: 9.5px; padding: 1px 10px 2px; }
+    .tc-head { gap: 9px; }
+    .tc-stars i { font-size: 12px; } .tc-stars small { font-size: 9px; margin-top: 3px; }
+    .tc-dir { margin: 9px 0 7px; padding: 8px 10px; gap: 10px; border-radius: 13px; }
+    .tc-arrow { width: 36px; height: 36px; border-radius: 10px; }
+    .tc-arrow svg { width: 17px; height: 17px; }
+    .tc-word { font-size: 23px; letter-spacing: 1.5px; } .tc-word span { font-size: 14px; }
+    .tc-sub { font-size: 11px; margin-top: 3px; }
+    .tc-exp { width: 40px; height: 40px; } .tc-exp b { font-size: 15px; } .tc-exp small { font-size: 8.5px; }
+    .tc .lockbar { font-size: 11.5px; padding: 6px 8px; }
+    .tc .more { margin-top: 7px; }
+    .tc-mtg { font-size: 10.5px; margin-top: 7px; padding-top: 6px; }
+  }
 </style>
 </head>
 <body>
-<div class="bg"><div class="orb a"></div><div class="orb b"></div><div class="orb c"></div></div>
+<div class="bg"><canvas id="bgchart"></canvas><div class="orb a"></div><div class="orb b"></div><div class="orb c"></div></div>
 
-<div class="tape"><div class="tape-track" id="tape"></div></div>
+<div class="tape"><span class="tape-lbl"><i></i>LIVE MARKET</span><div class="tape-track" id="tape"></div></div>
 
 <div class="wrap">
   <header>
     <div class="brand">
-      <img class="logo" src="logo.png" alt="Trader Sadnan লোগো">
+      <picture><source srcset="logo.webp" type="image/webp"><img class="logo" src="logo.png" width="420" height="237" alt="Trader Sadnan লোগো" decoding="async" fetchpriority="high"></picture>
       <div>
-        <h1>Trader Sadnan <span class="tag">LIVE SIGNALS</span></h1>
+        <h1><span class="sr-only">Trader Sadnan</span><span class="wordmark" id="wordmark" aria-hidden="true"></span> <span class="tag">LIVE SIGNALS</span></h1>
         <div class="sub">মাল্টি-টাইমফ্রেম সিগন্যাল · রিয়াল মার্কেট কারেন্সি পেয়ার · <span class="live">পরের ১ মিনিট</span></div>
       </div>
     </div>
@@ -442,9 +648,14 @@
     </div>
   </header>
 
+  <div class="panel pulse">
+    <div class="pulse-title"><b>🌍 মার্কেট সেশন <span class="hv" id="hv" hidden>🔥 হাই ভলিউম</span></b><small>FOREX · বাংলাদেশ সময়</small></div>
+    <div class="sessions" id="sessions"></div>
+  </div>
+
   <div class="bar">
     <div class="title-row">
-      <h2>এখনকার সেরা সিগন্যাল <span class="count" id="shown-count">০</span></h2>
+      <h2><span class="h-ic"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 2v12M8 4v10M13 1v9" stroke-width="1.2" stroke="currentColor"/><rect x="1.5" y="6" width="3" height="5" rx=".6" fill="#ff4d6d"/><rect x="6.5" y="5" width="3" height="6" rx=".6" fill="#00e0a4"/><rect x="11.5" y="2.5" width="3" height="5" rx=".6" fill="#00e0a4"/></svg></span>এখনকার সেরা সিগন্যাল <span class="count" id="shown-count">০</span> <span class="otcst" id="otc-status" hidden></span></h2>
     </div>
     <div class="tools">
       <div class="seg" id="star-seg">
@@ -458,7 +669,7 @@
   </div>
 
   <div class="cards" id="cards">
-    <div class="empty"><div class="radar"></div>মার্কেট স্ক্যান করা হচ্ছে…</div>
+    <div class="empty scan-empty"></div>
   </div>
   <div class="err" id="err"></div>
 
@@ -530,17 +741,19 @@ const FLAG = {
     star(18, 5.5, 1.5, "#C8102E", "#fff", .5) + star(14.5, 11.5, 1.6, "#C8102E", "#fff", .5) +
     star(21, 10.5, 1.5, "#C8102E", "#fff", .5) + star(18, 19, 1.8, "#C8102E", "#fff", .5)),
 };
-const flagsOf = pair => [pair.slice(0, 3), pair.slice(3)].map(c => `<span class="flag" title="${c}">${FLAG[c] || ""}</span>`).join("");
+const flagsOf = pair => [pair.slice(0, 3), pair.slice(3, 6)].map(c => `<span class="flag" title="${c}">${FLAG[c] || ""}</span>`).join("");
 
 let soundOn = false, lastSignals = {}, lastData = null, firstLoad = true, seenLocks = new Set(), clockSkew = 0;
 let minStars = 4;
 const openPairs = new Set();   // cards whose details are open on mobile (kept across refreshes)
 const $ = id => document.getElementById(id);
 const bdTime = d => d.toLocaleTimeString("en-US", { timeZone: "Asia/Dhaka", hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true });
-const pairName = p => `${p.slice(0, 3)}/${p.slice(3)}`;
+const isOtc = p => p.endsWith("_otc");
+const pairName = p => `${p.slice(0, 3)}/${p.slice(3, 6)}${isOtc(p) ? " OTC" : ""}`;          // plain text (notifications)
+const pairHtml = p => `${p.slice(0, 3)}/${p.slice(3, 6)}${isOtc(p) ? `<span class="otc">OTC</span>` : ""}`;
 const signalKey = r => r.signal === "wait" ? "wait" : `${r.signal}:${r.kind}`;
 
-function fmtPrice(pair, p) { return p == null ? "—" : p.toFixed(pair.endsWith("JPY") ? 3 : 4); }
+function fmtPrice(pair, p) { return p == null ? "—" : p.toFixed(pair.slice(3, 6) === "JPY" ? 3 : isOtc(pair) ? 5 : 4); }
 function fmtChange(c) {
   if (c == null) return "";
   return `<span style="color:${c >= 0 ? "var(--up)" : "var(--down)"}">${c >= 0 ? "+" : ""}${c.toFixed(2)}%</span>`;
@@ -554,6 +767,34 @@ function gauge(n) {
   return `<div class="gauge-wrap"><div class="gauge" title="${BN(n)} স্টার"><svg width="52" height="52" viewBox="0 0 52 52">${arcs}</svg>
     <div class="val"><b>${BN(n)}<small>★</small></b></div></div>
     <span class="strength">${n >= 5 ? "খুব শক্তিশালী" : "শক্তিশালী"}</span></div>`;
+}
+
+// 1-minute candles: the 7 finished ones + the running one, with the entry price as a dashed line
+function candleSvg(cs, r) {
+  if (!cs || !cs.length) return "";
+  const W = 300, H = 104, top = 8, bot = 20, n = cs.length, slot = W / n, bw = Math.min(26, slot * 0.5);
+  const entry = r.lock ? (r.lock.entryPrice ?? r.lock.signalPrice) : null;
+  let hi = Math.max(...cs.map(c => c.h)), lo = Math.min(...cs.map(c => c.l));
+  if (entry != null) { hi = Math.max(hi, entry); lo = Math.min(lo, entry); }
+  const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.00005 || 0.0001;
+  hi += pad; lo -= pad;
+  const y = v => top + (hi - v) / (hi - lo) * (H - top - bot);
+  const bars = cs.map((c, i) => {
+    const x = slot * i + slot / 2, up = c.c > c.o, dn = c.c < c.o;
+    const col = up ? "#00e0a4" : dn ? "#ff4d6d" : "#9aa4b8";
+    const y1 = y(Math.max(c.o, c.c)), y2 = y(Math.min(c.o, c.c)), bh = Math.max(1.6, y2 - y1);
+    const mm = new Date(c.t * 1000).toLocaleTimeString("en-US", { timeZone: "Asia/Dhaka", minute: "2-digit" });
+    return `<g${c.live ? ' class="live-candle"' : ""}>
+      <line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${y(c.h).toFixed(1)}" y2="${y(c.l).toFixed(1)}" stroke="${col}" stroke-width="1.4"/>
+      <rect x="${(x - bw / 2).toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${col}" ${c.live ? `fill-opacity=".85" stroke="${col}" stroke-width="1.2"` : ""}/>
+      <text x="${x.toFixed(1)}" y="${H - 5}" text-anchor="middle" class="ct${c.live ? " now" : ""}">${c.live ? "চলমান" : ":" + BN(mm.padStart(2, "0"))}</text></g>`;
+  }).join("");
+  const last = cs[cs.length - 1];
+  const entryLine = entry == null ? "" : `<line x1="0" x2="${W}" y1="${y(entry).toFixed(1)}" y2="${y(entry).toFixed(1)}" stroke="#ffd166" stroke-width="1" stroke-dasharray="4 3" opacity=".9"/>
+      <text x="3" y="${(y(entry) - 3).toFixed(1)}" class="ce">এন্ট্রি</text>`;
+  return `<svg class="candles" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+    <line x1="0" x2="${W}" y1="${y(last.c).toFixed(1)}" y2="${y(last.c).toFixed(1)}" stroke="rgba(255,255,255,.18)" stroke-width="1" stroke-dasharray="2 3"/>
+    ${entryLine}${bars}</svg>`;
 }
 
 function sparkArea(values, dir, id) {
@@ -629,14 +870,15 @@ function beep(dir, stars = 4) {
 }
 
 /* ---------- ticker tape: built once, then updated in place ---------- */
-let tapeBuilt = false;
+let tapeKey = "";
 function updateTape(pairs) {
   const tape = $("tape");
-  if (!tapeBuilt) {
-    const item = r => `<span class="tk mono" data-p="${r.pair}"><span class="mf">${flagsOf(r.pair)}</span><b>${pairName(r.pair)}</b><span class="p"></span><span class="c"></span></span>`;
+  const key = pairs.map(r => r.pair).join();
+  if (key !== tapeKey) {
+    const item = r => `<span class="tk mono" data-p="${r.pair}"><span class="mf">${flagsOf(r.pair)}</span><b>${pairHtml(r.pair)}</b><span class="p"></span><span class="c"></span></span>`;
     const once = pairs.map(item).join("");
     tape.innerHTML = once + once;      // doubled for a seamless loop
-    tapeBuilt = true;
+    tapeKey = key;
   }
   for (const r of pairs) {
     tape.querySelectorAll(`[data-p="${r.pair}"]`).forEach(el => {
@@ -650,79 +892,42 @@ function updateTape(pairs) {
 }
 
 function cardHtml(r, i, data, anim) {
-  const lvl = r.level;
-  const ck = r.checks || {};
-  const kindText = r.kind === "mtf" ? "📊 মাল্টি-টাইমফ্রেম ট্রেন্ড · পুলব্যাক"
-    : r.kind === "fade" ? (CONTEXT_LABEL[ck.context] || "স্ন্যাপ-ব্যাক")
-    : r.kind === "trend" ? (r.nearLevel ? "ট্রেন্ড · লেভেলের কাছে" : "ট্রেন্ড ফলো")
-    : `${KIND_LABEL[r.kind]}${lvl ? " · " + (lvl.strong ? "স্ট্রং " : "") + LEVEL_LABEL[lvl.type] : ""}`;
-  let why;
-  if (r.kind === "mtf") {
-    const w = r.signal === "up" ? "আপ" : "ডাউন";
-    why = `<div class="head"><span>🧭 <b>${BN(ck.agree)}/৫</b> বড় টাইমফ্রেম + ১ মিনিট — সব ${w} ট্রেন্ডে ${r.signal === "up" ? "🐂" : "🐻"}</span></div>` +
-      `<div class="checks">
-        <div>৩+ টাইমফ্রেম ও ১ মিনিট মিলেছে</div>
-        <div>দাম ১ মিনিটের গড়ের (EMA20) কাছে</div>
-        <div>শেষ ক্যান্ডেলে ছোট পুলব্যাক</div>
-      </div>`;
-  } else if (r.kind === "fade") {
-    const pushWord = r.signal === "down" ? "ওপরে" : "নিচে";
-    const isTrend = ck.context === "trend" || ck.context === "trend4";
-    const head = isTrend
-      ? `বড় টাইমফ্রেম ${r.signal === "up" ? "আপ" : "ডাউন"} ট্রেন্ডে — ১ মিনিটে দাম ${pushWord} টেনেছে, ট্রেন্ডের দিকে ফেরার সম্ভাবনা`
-      : `মার্কেট রেঞ্জে — দাম দ্রুত ${pushWord} গেছে${ck.context === "rangeSR" ? " লেভেলে" : ""}, পরের ক্যান্ডেলে ফেরার সম্ভাবনা`;
-    why = `<div class="head"><span>${head}</span></div>` +
-      `<div class="checks">
-        <div>${isTrend ? "মাল্টি-টাইমফ্রেম ট্রেন্ড মিলেছে" : "কোনো ট্রেন্ড নেই (রেঞ্জ)"}</div>
-        ${ck.context === "rangeSR" ? "<div>সাপোর্ট/রেজিস্ট্যান্সে</div>" : ""}
-        <div>গড় থেকে দূরে (${BN(ck.stretch)} ATR)</div>
-        <div>৩ ক্যান্ডেলে জোরালো ধাক্কা</div>
-      </div>`;
-  } else if (r.kind === "trend") {
-    why = `<div class="head"><span><b>${BN(r.match)}/${BN(data.timeframes.length)}</b> টাইমফ্রেম ট্রেডের দিকে</span></div>` +
-      `<div class="checks"><div>ছোট পুলব্যাকের পর</div><div>দাম গড়ের কাছে</div></div>`;
-  } else {
-    const all = Object.keys(CONFIRM_LABEL);
-    why = `<div class="head"><span>কনফার্মেশন <b>${BN(r.confirmations.length)}/${BN(all.length)}</b></span>` +
-      (lvl ? `<span class="lv">${fmtPrice(r.pair, lvl.price)}</span>` : "") + `</div>` +
-      `<div class="checks">${all.map(c => `<div class="${r.confirmations.includes(c) ? "" : "no"}">${CONFIRM_LABEL[c]}</div>`).join("")}</div>`;
-  }
+  const up = r.signal === "up", ck = r.checks || {}, L = r.lock, word = up ? "UP" : "DOWN";
+  const stars = Array.from({ length: 5 }, (_, k) => `<i class="${k < r.stars ? "on" : ""}">★</i>`).join("");
+  const tfs = (data.timeframes || []).map((tf, k) => {
+    let t = (r.timeframes || {})[tf];
+    if (tf === data.confirmTf && r.confirmMove === r.signal) t = r.signal;
+    return `<span class="tc-tf ${t === "up" ? "u" : t === "down" ? "d" : ""}" style="--k:${k}">${TF_LABEL[tf]}<b>${ARROW[t] || "·"}</b></span>`;
+  }).join("");
+  const agree = ck.agree ? `<b>${BN(ck.agree)}/৫</b> বড় টাইমফ্রেম + ১ মিনিট ${up ? "আপ 🐂" : "ডাউন 🐻"}` : "টাইমফ্রেম";
+  const chart = (data.candles || {})[r.pair] ? candleSvg(data.candles[r.pair], r) : sparkArea(r.spark, r.signal, i);
   return `
-  <div class="card ${r.signal} ${r.stars >= 5 ? "hot" : ""} ${openPairs.has(r.pair) ? "open" : ""} ${anim}" style="--i:${i}">
-    <span class="spot"></span><span class="accent"></span>
-    <span class="wm">${r.signal === "up" ? "UP" : "DOWN"}</span>
-    <div class="c-head">
+  <div class="card tc ${r.signal} ${r.stars >= 5 ? "hot" : ""} ${openPairs.has(r.pair) ? "open" : ""} ${anim}" style="--i:${i}">
+    <span class="spot"></span>${r.rank === 1 ? `<span class="tc-ribbon">🔥 #১ সেরা সিগন্যাল</span>` : ""}
+    <div class="tc-head">
       <div class="flags">${flagsOf(r.pair)}</div>
-      <div class="c-title">
-        <div class="pair">${pairName(r.pair)}${r.rank === 1 ? `<span class="pick">🔥 #১ সেরা</span>` : ""}</div>
+      <div class="tc-title">
+        <div class="pair">${pairHtml(r.pair)}</div>
         <div class="price mono">${fmtPrice(r.pair, r.price)} ${fmtChange(r.changePct)}</div>
       </div>
-      ${gauge(r.stars)}
+      <div class="tc-stars" title="${BN(r.stars)} স্টার">${stars}<small>${r.stars >= 5 ? "খুব শক্তিশালী" : "শক্তিশালী"}</small></div>
     </div>
-    <div class="hero">
-      <div class="arrow">${ARROW_SVG[r.signal]}</div>
-      <div class="hero-txt">
-        <div class="kind-line ${r.kind}"><span class="dot"></span><span>${kindText}</span></div>
-        <div class="dir-row">
-          <div class="dir"><span class="emo">${r.signal === "up" ? "📈" : "📉"}</span>${r.signal === "up" ? "UP" : "DOWN"}</div>
-          <div class="expiry" title="পরের ১ মিনিট ক্যান্ডেল"><span>⏱️ ১ মিনিট</span></div>
-        </div>
+    <div class="tc-dir">
+      <div class="tc-arrow">${ARROW_SVG[r.signal]}</div>
+      <div class="tc-dir-txt">
+        <div class="tc-word">${word}<span>${up ? "📈" : "📉"}</span></div>
+        <div class="tc-sub">${L ? `এন্ট্রি <b class="mono">${bdHM(L.entryTime)}</b>` : "পরের ১ মিনিট ক্যান্ডেল"}</div>
       </div>
+      <div class="tc-exp" title="মেয়াদ ১ মিনিট"><b>১</b><small>মিনিট</small></div>
     </div>
-    ${r.lock ? `<div class="lockbar" data-entry="${r.lock.entryTime}" data-r1="${r.lock.r1}"></div><div class="mtg-note">🔁 লস হলে পরের মিনিটে (${bdHM(r.lock.entryTime + 60)}) একই দিকে ${r.signal === "up" ? "UP" : "DOWN"} — ১ ধাপ MTG</div>` : ""}
-    <button class="more" data-pair="${r.pair}" aria-expanded="${openPairs.has(r.pair)}">
-      <span>টাইমফ্রেম ও বিস্তারিত</span><i>▾</i></button>
+    ${L ? `<div class="lockbar" data-entry="${L.entryTime}" data-sig="${L.signalAt}" data-r1="${L.r1}"></div>` : ""}
+    <button class="more" data-pair="${r.pair}" aria-expanded="${openPairs.has(r.pair)}"><span>চার্ট ও টাইমফ্রেম</span><i>▾</i></button>
     <div class="details">
-      <div class="tfbar">${tfbar(r, data)}</div>
-      <div class="why">${why}</div>
-      <div class="chart">${sparkArea(r.spark, r.signal, i)}
-        <div class="levels mono">
-          <span class="s">${r.support ? `S <b>${fmtPrice(r.pair, r.support.price)}</b>` : ""}</span>
-          <span>শেষ ৬০ মিনিট</span>
-          <span class="r">${r.resistance ? `R <b>${fmtPrice(r.pair, r.resistance.price)}</b>` : ""}</span>
-        </div>
-      </div>
+      <div class="tc-chart">${chart}</div>
+      <div class="tc-tfs-head">🧭 ${agree}</div>
+      <div class="tc-tfs">${tfs}</div>
     </div>
+    ${L ? `<div class="tc-mtg">🔁 লস হলে <b class="mono">${bdHM(L.entryTime + 60)}</b>-এ একই দিকে ${word} — ১ ধাপ MTG</div>` : ""}
   </div>`;
 }
 
@@ -761,7 +966,7 @@ function renderResults(data) {
     ? `<div class="rrow head"><span>সময়</span><span>পেয়ার</span><span>দিক</span><span>স্টার</span><span>এন্ট্রি দাম</span><span>রেজাল্ট (MTG সহ)</span></div>` +
       rows.map(t => `<div class="rrow">
         <span class="tm">${bdHM(t.entryTime)}</span>
-        <span class="pr"><span class="mf">${flagsOf(t.pair)}</span>${pairName(t.pair)}</span>
+        <span class="pr"><span class="mf">${flagsOf(t.pair)}</span>${pairHtml(t.pair)}</span>
         <span class="dr ${t.dir}">${t.dir === "up" ? "▲ UP" : "▼ DOWN"}</span>
         <span class="st">${"★".repeat(t.stars)}</span>
         <span class="ep">${t.entryPrice == null ? "—" : fmtPrice(t.pair, t.entryPrice)}</span>
@@ -779,9 +984,163 @@ function nearestHtml(signals, data) {
     <div class="near-bar"><i style="width:${pct}%"></i></div><div class="near-note">জয়ের সম্ভাবনা এখন ~${BN(win(best))}% — ৬০% হলেই সিগন্যাল আসবে</div></div>`;
 }
 
+/* ---------- signal scanner ---------- */
+const SC_T = 4;   // seconds per sweep (keep equal to the CSS animations)
+function scannerSvg() {
+  const C = 130, R = 100, rad = a => a * Math.PI / 180;
+  const pt = (a, r = R) => [C + r * Math.sin(rad(a)), C - r * Math.cos(rad(a))];
+  const angOf = (x, y) => (Math.atan2(x - C, C - y) * 180 / Math.PI + 360) % 360;
+  const hit = a => `animation-delay:${(a / 360 * SC_T - SC_T).toFixed(2)}s`;   // lights up when the sweep passes
+  const f = n => n.toFixed(1);
+  let g = "";
+  // grid: rings, cross, ticks
+  for (const r of [34, 67, R]) g += `<circle cx="${C}" cy="${C}" r="${r}" fill="none" stroke="rgba(0,224,164,${r === R ? .35 : .12})" stroke-width="${r === R ? 1.4 : 1}"/>`;
+  g += `<path d="M${C} ${C - R}V${C + R}M${C - R} ${C}H${C + R}" stroke="rgba(0,224,164,.08)"/>`;
+  for (let a = 0; a < 360; a += 10) {
+    const [x1, y1] = pt(a, R + 3), [x2, y2] = pt(a, R + (a % 30 ? 7 : 11));
+    g += `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="rgba(0,224,164,${a % 30 ? .2 : .45})" stroke-width="1.2"/>`;
+  }
+  g += `<circle class="sc-spin-slow" cx="${C}" cy="${C}" r="${R + 17}" fill="none" stroke="rgba(139,123,255,.28)" stroke-width="1" stroke-dasharray="2 7"/>`;
+  // candle chart inside the scope: down-swing, pullbacks, breakout up
+  const ys = [150, 158, 146, 152, 138, 144, 130, 136, 120, 128, 112, 118, 100, 92];
+  let candles = "", prev = 162;
+  ys.forEach((c, i) => {
+    const x = 52 + i * 12, o = prev, up = c < o, top = Math.min(o, c), h = Math.max(3, Math.abs(c - o));
+    const col = up ? "#00e0a4" : "#ff4d6d";
+    candles += `<g class="sc-hit" style="${hit(angOf(x, top + h / 2))}"><line x1="${x}" x2="${x}" y1="${top - 6}" y2="${top + h + 6}" stroke="${col}" stroke-width="1.3"/>` +
+      `<rect x="${x - 3.5}" y="${top}" width="7" height="${h}" rx="1.5" fill="${col}"/></g>`;
+    prev = c;
+  });
+  // moving-average line through the chart
+  const ma = ys.map((c, i) => `${52 + i * 12},${(c + (ys[i - 1] ?? 162) + (ys[i - 2] ?? 162)) / 3 + 6}`).join(" ");
+  candles += `<polyline points="${ma}" fill="none" stroke="rgba(255,201,77,.55)" stroke-width="1.3" stroke-dasharray="3 3"/>`;
+  // blips: signals found by the sweep
+  const blip = (x, y, up, lock) => {
+    const a = angOf(x, y), col = up ? "#00e0a4" : "#ff4d6d";
+    const tri = up ? `M${x} ${y - 6}l6 9h-12z` : `M${x} ${y + 6}l6 -9h-12z`;
+    return `<circle class="sc-ping" style="${hit(a)}" cx="${x}" cy="${y}" r="7" fill="none" stroke="${col}" stroke-width="1.5"/>` +
+      `<path class="sc-blip" style="${hit(a)}" d="${tri}" fill="${col}"/>` +
+      (lock ? `<g class="sc-lock"><path d="M${x - 13} ${y - 7}v-6h6M${x + 7} ${y - 13}h6v6M${x + 13} ${y + 7}v6h-6M${x - 7} ${y + 13}h-6v-6" fill="none" stroke="#ffc94d" stroke-width="1.6"/></g>` +
+              `<text x="${x + 16}" y="${y - 10}" fill="#ffc94d" font-size="9" font-family="JetBrains Mono" font-weight="700">UP ▲</text>` : "");
+  };
+  const blips = blip(52 + 4 * 12, 128, true) + blip(52 + 9 * 12, 146, false) + blip(52 + 13 * 12, 80, true, true);
+  // sweep: a fading wedge behind the leading line
+  let sweep = "";
+  for (let i = 0; i < 18; i++) {
+    const [x1, y1] = pt(-i * 4), [x2, y2] = pt(-(i + 1) * 4);
+    sweep += `<path d="M${C} ${C}L${f(x2)} ${f(y2)}A${R} ${R} 0 0 1 ${f(x1)} ${f(y1)}Z" fill="rgba(0,224,164,${(.42 * Math.pow(1 - i / 18, 1.6)).toFixed(3)})"/>`;
+  }
+  sweep += `<line x1="${C}" y1="${C}" x2="${C}" y2="${C - R}" stroke="#7dffd8" stroke-width="2" stroke-linecap="round"/>`;
+  // timeframes around the ring
+  const tfs = ["1D", "4H", "1H", "15m", "5m", "1m"].map((t, i) => {
+    const a = 30 + i * 60, [x, y] = pt(a, R + 26);
+    return `<text class="sc-tf" style="${hit(a)}" x="${f(x)}" y="${f(y + 4)}" text-anchor="middle">${t}</text>`;
+  }).join("");
+  return `<svg viewBox="0 0 260 260" aria-hidden="true"><defs><clipPath id="scClip"><circle cx="${C}" cy="${C}" r="${R}"/></clipPath></defs>` +
+    `<circle cx="${C}" cy="${C}" r="${R}" fill="rgba(0,20,18,.55)"/>${g}` +
+    `<g clip-path="url(#scClip)">${candles}${blips}<g class="sc-spin">${sweep}</g></g>${tfs}` +
+    `<circle class="sc-core" cx="${C}" cy="${C}" r="4.5" fill="#7dffd8"/><circle cx="${C}" cy="${C}" r="9" fill="none" stroke="rgba(125,255,216,.4)"/></svg>`;
+}
+function showScanner(msg) {
+  const box = $("cards");
+  if (!box.querySelector(".scanner")) {   // built once, so the animation keeps running across refreshes
+    box.innerHTML = `<div class="empty scan-empty"><div class="scanner">${scannerSvg()}</div>
+      <div class="scan-title">📡 ট্রেডিং সিগন্যাল খোঁজা হচ্ছে<span class="dots"></span></div>
+      <div class="scan-now" id="scan-now"></div><div class="scan-msg" id="scan-msg"></div></div>`;
+    scanTick();
+  }
+  $("scan-msg").innerHTML = msg;
+}
+let scanIdx = 0;
+function scanTick() {
+  const el = $("scan-now");
+  if (!el || !lastData) return;
+  const live = lastData.pairs.filter(r => !r.stale);
+  const list = live.length ? live : lastData.pairs;
+  if (!list.length) return;
+  const r = list[scanIdx++ % list.length];
+  const tfs = (lastData.timeframes || ["1d", "4h", "1h", "15m", "5m", "1m"]).map((tf, i) => {
+    const t = (r.timeframes || {})[tf];
+    return `<i class="${t === "up" ? "u" : t === "down" ? "d" : ""}" style="animation-delay:${i * 70}ms">${tf.toUpperCase()}${t === "up" ? "▲" : t === "down" ? "▼" : ""}</i>`;
+  }).join("");
+  el.innerHTML = `<span class="lens">🔍</span><span class="mf">${flagsOf(r.pair)}</span><b>${pairHtml(r.pair)}</b>` +
+    `<span class="scan-tfs">${tfs}</span><span class="scan-n">${BN((scanIdx - 1) % list.length + 1)}/${BN(list.length)}</span>`;
+}
+setInterval(scanTick, 900);
+
+/* ---------- "TRADER SADNAN" drawn with candlesticks ---------- */
+const GLYPHS = {
+  T: ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
+  R: ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"],
+  A: [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+  D: ["####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."],
+  E: ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
+  S: [".####", "#....", "#....", ".###.", "....#", "....#", "####."],
+  N: ["#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"],
+};
+function buildWordmark(text) {
+  const U = 10, TOP = 7;   // one grid cell, room above for wicks
+  const cols = [];         // [{on: bool[7], word}]
+  let word = 0;
+  for (const ch of text) {
+    if (ch === " ") { cols.push(null, null, null); word++; continue; }
+    const g = GLYPHS[ch];
+    for (let c = 0; c < 5; c++) cols.push({ on: g.map(row => row[c] === "#"), word });
+    cols.push(null);
+  }
+  let seed = 7;
+  const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  let bodies = "", wicks = "", clip = "", n = 0;
+  cols.forEach((col, ci) => {
+    if (!col) return;
+    for (let r = 0; r < 7; r++) {
+      if (!col.on[r] || (r && col.on[r - 1])) continue;
+      let len = 1;
+      while (r + len < 7 && col.on[r + len]) len++;
+      const x = ci * U + U * .16, w = U * .68, y = TOP + r * U + 1, h = len * U - 2, cx = x + w / 2;
+      const red = rnd() < (col.word ? .18 : .28);
+      const fill = col.word ? (red ? "#ff4d6d" : "url(#wmGold)") : (red ? "#ff4d6d" : "url(#wmGreen)");
+      const d = `animation-delay:${(ci * 14 + rnd() * 80).toFixed(0)}ms`;
+      wicks += `<line class="wm-c" style="${d}" x1="${cx}" x2="${cx}" y1="${y - 3.5}" y2="${y + h + 3.5}" stroke="${red ? "#ff4d6d" : col.word ? "#ffc94d" : "#00e0a4"}" stroke-width="1.4" opacity=".75"/>`;
+      bodies += `<rect class="wm-c" style="${d}" x="${x}" y="${y}" width="${w}" height="${h}" rx="1.6" fill="${fill}"/>`;
+      clip += `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+      n++;
+    }
+  });
+  const W = cols.length * U + 18, H = TOP * 2 + 7 * U;
+  const lx = cols.length * U + 6;   // the running candle after the name
+  const live = `<line x1="${lx + 3.5}" x2="${lx + 3.5}" y1="${TOP + 10}" y2="${TOP + 7 * U + 3}" stroke="#00e0a4" stroke-width="1.4" opacity=".6"/>` +
+    `<rect class="wm-live" x="${lx}" y="${TOP + 22}" width="7" height="${7 * U - 22}" rx="1.6" fill="#00e0a4"/>`;
+  $("wordmark").innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="--wm-w:${W + 40}px">
+    <defs>
+      <linearGradient id="wmGreen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dffd8"/><stop offset="1" stop-color="#00b386"/></linearGradient>
+      <linearGradient id="wmGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1b8"/><stop offset=".5" stop-color="#ffc94d"/><stop offset="1" stop-color="#e09b1a"/></linearGradient>
+      <linearGradient id="wmShine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <clipPath id="wmClip">${clip}</clipPath>
+    </defs>
+    ${wicks}${bodies}
+    <g clip-path="url(#wmClip)"><g transform="skewX(-20)"><rect class="wm-sheen" x="0" y="0" width="90" height="${H}" fill="url(#wmShine)"/></g></g>
+    ${live}</svg>`;
+}
+buildWordmark("TRADER SADNAN");
+showScanner("লাইভ ডেটা আনা হচ্ছে…");
+
+/* Quotex OTC feed state, next to the heading (hidden when OTC is not set up) */
+function otcStatus(o) {
+  const el = $("otc-status");
+  if (!o || !o.enabled) { el.hidden = true; return; }
+  const text = { on: `🟣 OTC চালু · ${BN(o.pairs)} পেয়ার`, loading: "🟣 OTC ডেটা লোড হচ্ছে…",
+                 connecting: "🟣 OTC সংযোগ হচ্ছে…", error: "⚠️ OTC বন্ধ — সংযোগ সমস্যা" }[o.state] || "OTC";
+  el.textContent = text;
+  el.title = o.error || "";
+  el.classList.toggle("bad", o.state === "error");
+  el.hidden = false;
+}
+
 function render(data) {
   const signals = data.pairs.filter(r => r.signal !== "wait");
   updateTape(data.pairs);
+  otcStatus(data.otc);
 
   // cards = locked signals: shown ~10 s before the candle, kept for the whole trade minute
   const byPair = Object.fromEntries(data.pairs.map(r => [r.pair, r]));
@@ -795,11 +1154,13 @@ function render(data) {
   const allStale = data.pairs.every(r => r.stale);
   $("shown-count").textContent = BN(shown.length);
 
-  $("cards").innerHTML = shown.length
-    ? shown.map((r, i) => cardHtml(r, i, data, fresh.has(r.lock.id) ? "new" : firstLoad ? "enter" : "")).join("")
-    : `<div class="empty"><div class="radar"></div>${allStale
-        ? "মার্কেট এখন বন্ধ — সোমবার আবার স্ক্যান শুরু হবে।"
-        : "প্রতি মিনিটের শেষ ১০ সেকেন্ডে পরের মিনিটের সিগন্যাল আসবে।<br>৩টা টাইমফ্রেম + ১ মিনিট মিললেই দেখাবে — রাডার স্ক্যান করছে…"}</div>`;
+  if (shown.length) {
+    $("cards").innerHTML = shown.map((r, i) => cardHtml(r, i, data, fresh.has(r.lock.id) ? "new" : firstLoad ? "enter" : "")).join("");
+  } else {
+    showScanner(allStale && !data.pairs.some(r => r.market === "otc" && !r.stale)
+      ? "মার্কেট এখন বন্ধ — সোমবার আবার স্ক্যান শুরু হবে।"
+      : "প্রতি মিনিটের শেষ ১০ সেকেন্ডে পরের মিনিটের সিগন্যাল আসবে।<br>৩টা টাইমফ্রেম + ১ মিনিট মিললেই দেখাবে।");
+  }
   tickLocks();
 
   renderResults(data);
@@ -824,7 +1185,7 @@ async function load() {
     const data = await res.json();
     if (data.error) throw new Error(data.error);
     lastData = data;
-    clockSkew = data.serverTime - Date.now() / 1000;
+    clockSkew = (Number(res.headers.get("X-Now")) || data.serverTime) - Date.now() / 1000;
     render(data);
   } catch (e) {
     $("status").innerHTML = `<span class="status-dot bad"></span>সংযোগ নেই`;
@@ -940,19 +1301,23 @@ $("refresh-btn").onclick = () => {
 };
 
 requestAnimationFrame(frame);
-load(); setInterval(load, REFRESH_MS);
+load();
+// faster refresh while a signal card is on screen, so the running candle moves
+(function poll() { setTimeout(() => { load(); poll(); }, lastData && (lastData.locked || []).length ? 4000 : REFRESH_MS); })();
 // extra loads right after the lock (second 50/54) and right after the minute turns (results)
 (function timedLoads() {
   const sec = (Date.now() / 1000 + clockSkew) % 60;
   const marks = [51.5, 55.5, 3, 7, 11, 16, 22];
-  const wait = Math.min(...marks.map(m => ((m - sec) % 60 + 60) % 60 || 60));
+  const wait = Math.min(...marks.map(m => { const w = ((m - sec) % 60 + 60) % 60; return w < 0.5 ? w + 60 : w; }));
   setTimeout(() => { load(); timedLoads(); }, wait * 1000);
 })();
 // live countdown on each locked card
 function tickLocks() {
   const now = Date.now() / 1000 + clockSkew;
   document.querySelectorAll("[data-entry]").forEach(el => {
-    const e = +el.dataset.entry, card = el.closest(".card");
+    const e = +el.dataset.entry, card = el.closest(".card"), sig = +el.dataset.sig || e - 10;
+    const fill = v => el.style.setProperty("--p", Math.max(0, Math.min(1, v)).toFixed(3));
+    fill(now < e ? (now - sig) / ((e - sig) || 1) : now < e + 60 ? (now - e) / 60 : (now - e - 60) / 60);
     if (now < e) {
       el.innerHTML = `⏳ এন্ট্রি <b class="mono">${bdHM(e)}</b> — <b class="mono">${BN(Math.ceil(e - now))}</b> সেকেন্ড পরে`;
       el.className = "lockbar wait";
@@ -960,11 +1325,11 @@ function tickLocks() {
       el.innerHTML = `🟢 ট্রেড চলছে — <b class="mono">${BN(Math.ceil(e + 60 - now))}</b> সেকেন্ড বাকি`;
       el.className = "lockbar run";
     } else if (now < e + 120 && el.dataset.r1 === "loss") {
-      el.innerHTML = `🔁 ১ম ট্রেড লস — <b>MTG ট্রেড চলছে</b> · <b class="mono">${BN(Math.ceil(e + 120 - now))}</b> সেকেন্ড বাকি`;
+      el.innerHTML = `🔁 <b>MTG ট্রেড চলছে</b> · <b class="mono">${BN(Math.ceil(e + 120 - now))}</b> সেকেন্ড বাকি`;
       el.className = "lockbar mtg";
       card && card.classList.add("in-mtg");
     } else if (now < e + 120 && el.dataset.r1 === "pending") {
-      el.innerHTML = `⌛ ১ম ট্রেড শেষ — রেজাল্ট দেখা হচ্ছে… <small>(লস হলে এখনই একই দিকে MTG)</small>`;
+      el.innerHTML = `⌛ রেজাল্ট দেখা হচ্ছে… <small>লস হলে এখনই MTG</small>`;
       el.className = "lockbar check";
     } else {
       el.innerHTML = "✔ শেষ — রেজাল্ট নিচে দেখুন";
@@ -974,6 +1339,146 @@ function tickLocks() {
   });
 }
 setInterval(tickLocks, 250);
+
+/* ---------- market sessions (each city's own clock, so summer time is handled) ---------- */
+const SESSIONS = [
+  { name: "সিডনি", tz: "Australia/Sydney", open: 7, close: 16 },
+  { name: "টোকিও", tz: "Asia/Tokyo", open: 9, close: 18 },
+  { name: "লন্ডন", tz: "Europe/London", open: 8, close: 17 },
+  { name: "নিউ ইয়র্ক", tz: "America/New_York", open: 8, close: 17 },
+];
+function zoneParts(tz, d) {
+  const o = {};
+  for (const p of new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", weekday: "short", year: "numeric",
+    month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" }).formatToParts(d)) o[p.type] = p.value;
+  return o;
+}
+function zoneOffsetMs(tz, d) {   // zone time minus UTC
+  const o = zoneParts(tz, d);
+  return Date.UTC(+o.year, o.month - 1, +o.day, +o.hour, +o.minute, +o.second) - Math.floor(d.getTime() / 1000) * 1000;
+}
+const dur = ms => { const m = Math.max(0, Math.round(ms / 60000)), h = Math.floor(m / 60); return h ? `${BN(h)}ঘ ${BN(m % 60)}মি` : `${BN(m)}মি`; };
+const sesHM = t => new Date(t).toLocaleTimeString("en-US", { timeZone: "Asia/Dhaka", hour: "numeric", minute: "2-digit", hour12: true });
+function forexClosed(d) {   // weekend: Friday 17:00 to Sunday 17:00 New York time
+  const o = zoneParts("America/New_York", d), h = +o.hour;
+  return o.weekday === "Sat" || (o.weekday === "Fri" && h >= 17) || (o.weekday === "Sun" && h < 17);
+}
+function renderSessions() {
+  const now = new Date(Date.now() + clockSkew), weekend = forexClosed(now);
+  const isOpen = [];
+  const html = SESSIONS.map(s => {
+    const off = zoneOffsetMs(s.tz, now), local = now.getTime() + off;
+    const day0 = Math.floor(local / 86400000) * 86400000;      // the city's midnight, in shifted time
+    let start = day0 + s.open * 3600000 - off, end = day0 + s.close * 3600000 - off;
+    if (now >= end) { start += 86400000; end += 86400000; }    // today's session is over -> next one
+    const wd = new Date(start + off).getUTCDay();               // skip the weekend in that city
+    if (wd === 6) { start += 2 * 86400000; end += 2 * 86400000; } else if (wd === 0) { start += 86400000; end += 86400000; }
+    const open = !weekend && now >= start && now < end;
+    isOpen.push(open);
+    const left = open ? `চলছে · ${dur(end - now)} বাকি` : `বন্ধ · ${dur(start - now)} পরে খুলবে`;
+    const pct = open ? (now - start) / (end - start) * 100 : 0;
+    return `<div class="ses ${open ? "open" : ""}"><div class="ses-top"><span class="ses-name"><i></i>${s.name}</span><span class="ses-st">${open ? "OPEN" : "CLOSED"}</span></div>
+      <div class="ses-time">${sesHM(start)} – ${sesHM(end)}</div><div class="ses-left">${left}</div><span class="ses-bar" style="width:${pct.toFixed(1)}%"></span></div>`;
+  }).join("");
+  $("sessions").innerHTML = html;
+  $("hv").hidden = !(isOpen[2] && isOpen[3]);   // London + New York together = busiest hours
+}
+renderSessions();
+setInterval(renderSessions, 20000);
+
+/* ---------- live candlestick chart behind the page (decoration, not market data) ---------- */
+(function chartBackdrop() {
+  const cv = $("bgchart"), ctx = cv.getContext("2d");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const GAP = 16, BAR_MS = 2600;
+  let W = 0, H = 0, dpr = 1, bars = [], price = 100, drift = 0, lo = 0, hi = 0, barStart = performance.now(), last = 0;
+  const step = () => {   // random walk with slowly changing trend
+    if (Math.random() < .04) drift = (Math.random() - .5) * .18;
+    return drift + (Math.random() - .5) * .9;
+  };
+  function newBar() {
+    const o = price;
+    return { o, h: o, l: o, c: o };
+  }
+  function seed() {
+    const n = Math.ceil(W / GAP) + 3;
+    bars = [];
+    for (let i = 0; i < n; i++) {
+      const b = newBar();
+      for (let k = 0; k < 12; k++) { price += step(); b.h = Math.max(b.h, price); b.l = Math.min(b.l, price); }
+      b.c = price; bars.push(b);
+    }
+    bars.push(newBar());
+    const vis = bars; lo = Math.min(...vis.map(b => b.l)); hi = Math.max(...vis.map(b => b.h));
+  }
+  function resize() {
+    dpr = Math.min(2, devicePixelRatio || 1);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (bars.length < Math.ceil(W / GAP) + 3) seed();
+  }
+  function draw(t) {
+    const prog = still ? 0 : Math.min(1, (t - barStart) / BAR_MS);
+    const live = bars[bars.length - 1];
+    if (!still) {
+      price += step() * .35;
+      live.h = Math.max(live.h, price); live.l = Math.min(live.l, price); live.c = price;
+      if (prog >= 1) {
+        bars.push(newBar()); barStart = t;
+        if (bars.length > Math.ceil(W / GAP) + 6) bars.shift();
+      }
+    }
+    // smooth price scale
+    const tLo = Math.min(...bars.map(b => b.l)), tHi = Math.max(...bars.map(b => b.h));
+    lo += (tLo - lo) * .05; hi += (tHi - hi) * .05;
+    const top = H * .22, bot = H * .88, y = v => bot - (v - lo) / ((hi - lo) || 1) * (bot - top);
+    ctx.clearRect(0, 0, W, H);
+    // grid
+    ctx.strokeStyle = "rgba(140,160,210,.07)"; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let gy = 40; gy < H; gy += 64) { ctx.moveTo(0, gy + .5); ctx.lineTo(W, gy + .5); }
+    for (let gx = 0; gx < W; gx += GAP * 6) { ctx.moveTo(gx + .5, 0); ctx.lineTo(gx + .5, H); }
+    ctx.stroke();
+    // candles, right edge = live candle, sliding left as time passes
+    const xOf = i => W - 70 - (bars.length - 1 - i) * GAP;
+    const bw = GAP * .58;
+    bars.forEach((b, i) => {
+      const x = xOf(i); if (x < -GAP) return;
+      const up = b.c >= b.o, col = up ? "0,224,164" : "255,77,109", a = i === bars.length - 1 ? .9 : .5;
+      ctx.strokeStyle = `rgba(${col},${a * .8})`; ctx.beginPath(); ctx.moveTo(x, y(b.h)); ctx.lineTo(x, y(b.l)); ctx.stroke();
+      const y1 = y(Math.max(b.o, b.c)), h = Math.max(1.5, Math.abs(y(b.o) - y(b.c)));
+      ctx.fillStyle = `rgba(${col},${a})`; ctx.fillRect(x - bw / 2, y1, bw, h);
+    });
+    // moving average
+    ctx.strokeStyle = "rgba(255,201,77,.45)"; ctx.lineWidth = 1.5; ctx.beginPath();
+    bars.forEach((b, i) => {
+      if (i < 9) return;
+      let m = 0; for (let k = i - 9; k <= i; k++) m += bars[k].c; m /= 10;
+      const x = xOf(i); i === 9 ? ctx.moveTo(x, y(m)) : ctx.lineTo(x, y(m));
+    });
+    ctx.stroke();
+    // live price line + tag
+    const py = y(live.c), up = live.c >= live.o, col = up ? "#00e0a4" : "#ff4d6d";
+    ctx.setLineDash([4, 5]); ctx.strokeStyle = up ? "rgba(0,224,164,.5)" : "rgba(255,77,109,.5)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W - 56, py); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(W - 54, py - 9, 46, 18, 5) : ctx.rect(W - 54, py - 9, 46, 18); ctx.fill();
+    ctx.fillStyle = "#04110c"; ctx.font = "800 10px JetBrains Mono, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("LIVE", W - 31, py + .5);
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(xOf(bars.length - 1), py, 3 + Math.sin(t / 220) * 1.2, 0, 7); ctx.fill();
+  }
+  function loop(t) {
+    if (t - last > 40) { draw(t); last = t; }   // ~25 fps is plenty for a backdrop
+    requestAnimationFrame(loop);
+  }
+  const begin = () => {
+    addEventListener("resize", resize);
+    resize();
+    still ? draw(performance.now()) : requestAnimationFrame(loop);
+  };
+  // start once the page is on screen, so it never slows the first load
+  document.readyState === "complete" ? setTimeout(begin, 300) : addEventListener("load", () => setTimeout(begin, 300));
+})();
 </script>
 </body>
 </html>

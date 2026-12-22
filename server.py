@@ -23,6 +23,7 @@ Only the Python standard library is used - nothing to install.
 """
 
 import bisect
+import gzip
 import json
 import os
 import threading
@@ -32,6 +33,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+import otc_feed   # optional Quotex OTC prices (off unless QUOTEX_EMAIL / QUOTEX_PASSWORD are set)
 
 PORT = int(os.environ.get("PORT", "8000"))
 HOST = os.environ.get("HOST", "127.0.0.1")   # VPS: HOST=0.0.0.0 (or keep 127.0.0.1 behind nginx)
@@ -159,14 +162,118 @@ def _fetch_batch(symbols, interval, rng):
     return out
 
 
-def get_source(key):
-    """Return {pair: (timestamps, closes)} for one download, using the cache."""
+# 1-minute candles for the cards (user: the running candle + the 4 before it, 5 at most). Fetched only for
+# the pairs on screen, from Yahoo's chart endpoint (it has open/high/low/close). For some pairs
+# (EURUSD...) Yahoo gives one tick a minute (open = high = low = close); then the body is built
+# from the previous close to this close, without wicks.
+CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{}=X"
+CANDLES = 5   # user: the running candle + the 4 before it (max 5 on a card)
+CANDLE_TTL = 8
+_candle_cache = {}   # pair -> (fetched_at, {minute: [o, h, l, c]})
+_live_range = {}     # pair -> [minute, high, low] of the prices seen in the running minute
+
+
+def _fetch_candles(pair):
+    query = urllib.parse.urlencode({"interval": "1m", "range": "1d"})
+    req = urllib.request.Request(f"{CHART_URL.format(pair)}?{query}", headers=HEADERS)
+    with urllib.request.urlopen(req, timeout=8) as resp:
+        res = json.load(resp)["chart"]["result"][0]
+    q = (res.get("indicators") or {}).get("quote", [{}])[0]
+    rows = {}
+    for t, o, h, l, c in zip(res.get("timestamp") or [], q.get("open", []), q.get("high", []), q.get("low", []), q.get("close", [])):
+        if None not in (o, h, l, c):
+            rows[int(t) // 60 * 60] = [o, h, l, c]
+    return rows
+
+
+def note_live_price(pair, price, now):
+    if price is None:
+        return
+    cur = int(now) // 60 * 60
+    lr = _live_range.get(pair)
+    if not lr or lr[0] != cur:
+        _live_range[pair] = [cur, price, price]
+    else:
+        lr[1], lr[2] = max(lr[1], price), min(lr[2], price)
+
+
+def get_candles(pair, live_price, now):
+    if otc_feed.is_otc(pair):
+        return _build_candles(pair, otc_feed.ohlc_1m(pair), live_price, now, otc=True)
+    hit = _candle_cache.get(pair)
+    rows = hit[1] if hit else {}
+    if not hit or now - hit[0] > CANDLE_TTL:
+        try:
+            rows = _fetch_candles(pair)
+            _candle_cache[pair] = (now, rows)
+        except Exception:
+            pass
+    return _build_candles(pair, rows, live_price, now)
+
+
+def _build_candles(pair, rows, live_price, now, otc=False):
+    cur = int(now) // 60 * 60
+    minutes = [cur - 60 * k for k in range(CANDLES - 1, -1, -1)]
+    before = [m for m in rows if m < minutes[0]]
+    prev = rows[max(before)][3] if before else None
+    out = []
+    for m in minutes:
+        r = rows.get(m)
+        if m == cur and otc and r:   # OTC: real open/high/low/close from Quotex
+            o, h, l, c = r
+        elif m == cur:   # running candle: open = last close, close = live price
+            o = prev if prev is not None else (r[0] if r else live_price)
+            c = live_price if live_price is not None else (r[3] if r else o)
+            if o is None or c is None:
+                continue
+            h, l = max(o, c), min(o, c)
+            if r:
+                h, l = max(h, r[1], r[3]), min(l, r[2], r[3])
+            lr = _live_range.get(pair)
+            if lr and lr[0] == cur:
+                h, l = max(h, lr[1]), min(l, lr[2])
+        elif r:
+            o, h, l, c = r
+            if h == l and prev is not None:
+                o = prev
+                h, l = max(o, c), min(o, c)
+        elif prev is not None:
+            o = h = l = c = prev      # no tick in that minute
+        else:
+            continue
+        out.append({"t": m, "o": o, "h": h, "l": l, "c": c, "live": m == cur})
+        prev = c
+    return out
+
+
+_refreshing = set()
+
+
+def get_source(key, wait=True):
+    """Return {pair: (timestamps, closes)} for one download, using the cache.
+    wait=False (page requests): old data is answered at once and refreshed in the background,
+    so a slow Yahoo answer never makes the page wait. The background tracker uses wait=True."""
     cfg = SOURCES[key]
     with _cache_lock:
         hit = _cache.get(key)
     if hit and time.time() - hit["time"] < cfg["ttl"]:
         return hit["data"]
+    if not wait and hit and hit["data"]:
+        if key not in _refreshing:
+            _refreshing.add(key)
 
+            def job():
+                try:
+                    _refresh_source(key)
+                finally:
+                    _refreshing.discard(key)
+            threading.Thread(target=job, daemon=True).start()
+        return hit["data"]
+    return _refresh_source(key)
+
+
+def _refresh_source(key):
+    cfg = SOURCES[key]
     with _fetch_locks[key]:
         with _cache_lock:
             hit = _cache.get(key)
@@ -670,21 +777,26 @@ def pick_strongest(rows):
     for i, r in enumerate(picked, 1):
         r["rank"] = i
 
-def analyse():
+def analyse(fresh=True):
     with ThreadPoolExecutor(max_workers=len(LIVE_SOURCES)) as pool:
-        results = dict(zip(LIVE_SOURCES, pool.map(get_source, LIVE_SOURCES)))
+        results = dict(zip(LIVE_SOURCES, pool.map(lambda k: get_source(k, wait=fresh), LIVE_SOURCES)))
     bt = get_backtest() if BACKTEST_ENABLED else {"perPair": {}, "byConfluence": {}, "byKind": {}, "days": 0}
 
     now = time.time()
     rows = []
-    for pair in PAIRS:
-        series = build_pair_series(results, pair)
+    # Real market (Yahoo) and, when it is switched on, Quotex OTC: the same rule runs on both.
+    markets = [(pair, build_pair_series(results, pair), "real") for pair in PAIRS]
+    markets += [(pair, otc_feed.series(pair), "otc") for pair in otc_feed.pairs()]
+    for pair, series, market in markets:
+        if not series["1m"][1] and not series["5m"][1]:
+            continue
         tfs = {tf: trend_of(series[tf][1]) for tf in TIMEFRAMES}
         sig = signal_for(tfs)
 
         price_ts, price_c = series["1m"] if series["1m"][1] else series["5m"]
         day_c = series["1d"][1]
         price = price_c[-1] if price_c else None
+        note_live_price(pair, price, now)
         prev_day = day_c[-2] if len(day_c) >= 2 else None
         stale = (now - price_ts[-1] > 600) if price_ts else True
 
@@ -694,7 +806,7 @@ def analyse():
         d = decide(sig, tfs[CONFIRM_TF]["move"], price, levels, atr, sum(recent) / len(recent)) if price else dict(
             sig, kind="trend", level=None, nearLevel=False)
 
-        pair_hist = bt["perPair"].get(pair) or {}
+        pair_hist = (bt["perPair"].get(pair) or {}) if market == "real" else {}
         active = d["signal"] in ("up", "down")
         stars, points = confluence_score(d, tfs, price, max(recent), min(recent), atr) if active else (0, [])
         match = matching_timeframes(d["signal"], tfs) if active else 0
@@ -724,6 +836,7 @@ def analyse():
         nearest = lambda ls: min(ls, key=lambda l: abs(l["price"] - price)) if ls else None
         rows.append({
             "pair": pair,
+            "market": market,
             "price": price,
             "changePct": ((price - prev_day) / prev_day * 100) if price and prev_day else None,
             "updated": price_ts[-1] if price_ts else None,
@@ -752,7 +865,8 @@ def analyse():
             "rank": None,
         })
 
-    pick_strongest(rows)
+    for market in ("real", "otc"):   # each market gets its own best picks (user: OTC alongside real)
+        pick_strongest([r for r in rows if r["market"] == market])
     return {
         "serverTime": now,
         "higherTfs": HIGHER_TFS,
@@ -765,6 +879,7 @@ def analyse():
         "srStrong": SR_STRONG,
         "backtest": {"days": bt["days"], "byConfluence": bt["byConfluence"], "byKind": bt["byKind"]},
         "errors": dict(_errors),
+        "otc": otc_feed.status(),
         "pairs": rows,
     }
 
@@ -778,7 +893,7 @@ def analyse():
 
 RESULT_MIN_STARS = 4
 LOCK_FROM, LOCK_TO = 50, 58   # seconds of the minute when the next minute's signals are locked
-LOCK_MAX = 2                  # user: 1 or 2 strong signals per minute
+LOCK_MAX = 2                  # user: 1 or 2 strong signals per minute (per market: real and OTC)
 RULE_VERSION = "mtf-1"   # results are shown for the current rule only (older ones stay in the file)
 RESULTS_FILE = Path(__file__).parent / "data" / "results.json"
 RESULTS_KEEP = 2000
@@ -803,6 +918,10 @@ def _save_trades():
     tmp = RESULTS_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(_trades[-RESULTS_KEEP:], ensure_ascii=False), encoding="utf-8")
     tmp.replace(RESULTS_FILE)
+
+
+def _market(pair):
+    return "otc" if otc_feed.is_otc(pair) else "real"
 
 
 def _close_at(minutes, minute):
@@ -831,23 +950,26 @@ def record_and_resolve(data):
             entry = int(now) // 60 * 60 + 60
             have = [t for t in _trades if t.get("rule") == RULE_VERSION and t["entryTime"] == entry]
             taken = {t["pair"] for t in have}
-            picks = sorted((r for r in data["pairs"] if r["strong"] and r["signal"] in ("up", "down")
-                            and r["stars"] >= RESULT_MIN_STARS and r["pair"] not in taken),
-                           key=lambda r: r.get("rank") or 99)
-            for r in picks[:max(0, LOCK_MAX - len(have))]:
-                _trades.append({
-                    "id": f"{r['pair']}-{entry}", "rule": RULE_VERSION,
-                    "pair": r["pair"], "dir": r["signal"], "kind": r["kind"], "stars": r["stars"],
-                    "checks": r.get("checks") or {}, "signalAt": now, "signalPrice": r["price"],
-                    "entryTime": entry, "entryPrice": None,
-                    "r1": "pending", "r1Price": None, "r2": "pending", "r2Price": None,
-                })
-                changed = True
+            for market in ("real", "otc"):
+                room = LOCK_MAX - sum(1 for t in have if _market(t["pair"]) == market)
+                picks = sorted((r for r in data["pairs"] if r["market"] == market and r["strong"]
+                                and r["signal"] in ("up", "down") and r["stars"] >= RESULT_MIN_STARS
+                                and r["pair"] not in taken),
+                               key=lambda r: r.get("rank") or 99)
+                for r in picks[:max(0, room)]:
+                    _trades.append({
+                        "id": f"{r['pair']}-{entry}", "rule": RULE_VERSION, "market": market,
+                        "pair": r["pair"], "dir": r["signal"], "kind": r["kind"], "stars": r["stars"],
+                        "checks": r.get("checks") or {}, "signalAt": now, "signalPrice": r["price"],
+                        "entryTime": entry, "entryPrice": None,
+                        "r1": "pending", "r1Price": None, "r2": "pending", "r2Price": None,
+                    })
+                    changed = True
 
         for t in _trades:
             if t["r2"] != "pending":
                 continue
-            ts, cl = src.get(t["pair"], ([], []))
+            ts, cl = otc_feed.closes_for_results(t["pair"]) if otc_feed.is_otc(t["pair"]) else src.get(t["pair"], ([], []))
             minutes = {}
             for stamp, c in zip(ts, cl):
                 minutes[int(stamp) // 60 * 60] = c
@@ -904,7 +1026,7 @@ def results_summary(now):
         "today": tally(todays),
         "all": tally(trades),
         "since": trades[0]["signalAt"] if trades else None,
-        "recent": every[::-1][:150],   # last results of every rule: the user wants to see what the shown signals did
+        "recent": every[::-1][:40],    # last results of every rule (the page shows the last 10 finished ones)
         "minStars": RESULT_MIN_STARS,
     }
 
@@ -921,7 +1043,7 @@ def locked_signals(now):
 def tracker_loop():
     while True:
         try:
-            record_and_resolve(analyse())
+            record_and_resolve(analyse(fresh=True))
             _errors.pop("tracker", None)
         except Exception as exc:  # never let the tracker die
             _errors["tracker"] = str(exc)
@@ -931,30 +1053,117 @@ def tracker_loop():
         time.sleep(min((m - sec) % 60 or 60 for m in marks))
 
 
+API_CACHE_SECONDS = 1.5      # many visitors polling at once share one analysis
+_api_cache = {"time": 0, "raw": b"", "gz": b""}
+_api_lock = threading.Lock()
+
+STATIC_TYPES = {
+    ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8", ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".ico": "image/x-icon",
+}
+COMPRESS = {".html", ".js", ".json", ".css", ".svg"}
+REVALIDATE = {".html", ".js", ".json"}      # always ask the server (cheap 304) so updates show at once
+_static_cache = {}                          # path -> (mtime, size, raw, gz)
+_static_lock = threading.Lock()
+
+
+def build_api():
+    """The /api/signals answer. The background tracker locks signals and checks results; a page
+    request never waits for Yahoo (old data is refreshed in the background)."""
+    data = analyse(fresh=False)
+    data["results"] = results_summary(data["serverTime"])
+    data["locked"] = locked_signals(data["serverTime"])
+    price_of = {r["pair"]: r["price"] for r in data["pairs"]}
+    on_screen = sorted({t["pair"] for t in data["locked"]})
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        got = list(pool.map(lambda p: get_candles(p, price_of.get(p), data["serverTime"]), on_screen))
+    data["candles"] = dict(zip(on_screen, got))
+    for r in data["pairs"]:   # the small line chart is only drawn for cards on screen
+        if r["pair"] not in on_screen:
+            r["spark"] = []
+        r.pop("hist", None)
+    data["lockFrom"] = LOCK_FROM
+    return json.dumps(data, separators=(",", ":")).encode()
+
+
 class Handler(SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"   # keep-alive: no new connection for every file
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(PUBLIC_DIR), **kwargs)
 
+    def _gzip_ok(self):
+        return "gzip" in (self.headers.get("Accept-Encoding") or "")
+
+    def _send(self, code, body, ctype, cache, gz_body=None, etag=None, head=False):
+        use_gz = gz_body is not None and self._gzip_ok()
+        payload = gz_body if use_gz else body
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("X-Now", f"{time.time():.3f}")   # exact server clock (the API body can be ~1 s old)
+        self.send_header("Cache-Control", cache)
+        if gz_body is not None:
+            self.send_header("Vary", "Accept-Encoding")
+        if use_gz:
+            self.send_header("Content-Encoding", "gzip")
+        if etag:
+            self.send_header("ETag", etag)
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        if not head:
+            self.wfile.write(payload)
+
+    def _api(self, head=False):
+        try:
+            with _api_lock:
+                if time.time() - _api_cache["time"] > API_CACHE_SECONDS:
+                    raw = build_api()
+                    _api_cache.update(time=time.time(), raw=raw, gz=gzip.compress(raw, 6))
+                raw, gz = _api_cache["raw"], _api_cache["gz"]
+            self._send(200, raw, "application/json", "no-store", gz, head=head)
+        except Exception as exc:
+            self._send(500, json.dumps({"error": str(exc)}).encode(), "application/json", "no-store", head=head)
+
+    def _static(self, head=False):
+        rel = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
+        if rel.endswith("/"):
+            rel += "index.html"
+        root = PUBLIC_DIR.resolve()
+        f = (root / rel.lstrip("/")).resolve()
+        if root not in f.parents or not f.is_file() or f.suffix.lower() not in STATIC_TYPES:
+            self.send_error(404)
+            return
+        ext = f.suffix.lower()
+        st = f.stat()
+        etag = f'"{int(st.st_mtime)}-{st.st_size}"'
+        cache = "no-cache" if ext in REVALIDATE else "public, max-age=604800"
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", cache)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        with _static_lock:
+            hit = _static_cache.get(f)
+            if not hit or hit[0] != st.st_mtime or hit[1] != st.st_size:
+                raw = f.read_bytes()
+                hit = (st.st_mtime, st.st_size, raw, gzip.compress(raw, 9) if ext in COMPRESS else None)
+                _static_cache[f] = hit
+        self._send(200, hit[2], STATIC_TYPES[ext], cache, hit[3], etag, head)
+
     def do_GET(self):
         if self.path.startswith("/api/signals"):
-            try:
-                data = analyse()
-                record_and_resolve(data)
-                data["results"] = results_summary(data["serverTime"])
-                data["locked"] = locked_signals(data["serverTime"])
-                data["lockFrom"] = LOCK_FROM
-                body = json.dumps(data).encode()
-                self.send_response(200)
-            except Exception as exc:
-                body = json.dumps({"error": str(exc)}).encode()
-                self.send_response(500)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-            return
-        super().do_GET()
+            self._api()
+        else:
+            self._static()
+
+    def do_HEAD(self):
+        if self.path.startswith("/api/signals"):
+            self._api(head=True)
+        else:
+            self._static(head=True)
 
     def log_message(self, fmt, *args):
         pass
@@ -962,6 +1171,8 @@ class Handler(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     _load_trades()
+    otc_feed.start()
+    print("Quotex OTC: " + ("on" if otc_feed.enabled() else "off - set QUOTEX_EMAIL and QUOTEX_PASSWORD to switch it on"), flush=True)
     threading.Thread(target=tracker_loop, daemon=True).start()
     print(f"Signal server running:  http://{'localhost' if HOST == '127.0.0.1' else HOST}:{PORT}", flush=True)
     print(f"Signal results are saved in {RESULTS_FILE}")

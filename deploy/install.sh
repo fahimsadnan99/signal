@@ -8,6 +8,9 @@
 #     curl -fsSL https://raw.githubusercontent.com/fahimsadnan99/signal/main/deploy/install.sh | sudo bash -s -- signal.example.com
 #
 # Run the same command again later to update to the newest code from GitHub.
+#
+# Quotex OTC signals (optional): put the account login in /etc/signal.env (created below, only root can
+# read it), then: systemctl restart signal
 set -euo pipefail
 
 DOMAIN="${1:-}"
@@ -20,7 +23,7 @@ command -v apt-get >/dev/null || { echo "This script is for Ubuntu/Debian (apt-g
 
 echo "==> Installing python3 and git"
 apt-get update -y
-apt-get install -y python3 git curl
+apt-get install -y python3 python3-venv git curl
 
 id signal >/dev/null 2>&1 || useradd --system --home-dir "$DIR" --shell /usr/sbin/nologin signal
 
@@ -37,6 +40,30 @@ chown -R signal:signal "$DIR"
 
 if [ -n "$DOMAIN" ]; then HOST=127.0.0.1; else HOST=0.0.0.0; fi
 
+echo "==> Quotex OTC library (optional, needs Python 3.12+)"
+PY=/usr/bin/python3
+VENV=/opt/signal-venv
+if python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)'; then
+  if { [ -x "$VENV/bin/python" ] || python3 -m venv "$VENV"; } \
+     && "$VENV/bin/pip" install -q --upgrade "git+https://github.com/cleitonleonel/pyquotex.git"; then
+    PY="$VENV/bin/python"
+  else
+    echo "!! Could not install pyquotex - the server runs without OTC."
+  fi
+else
+  echo "!! Python is older than 3.12 - OTC signals need Ubuntu 24.04 / Debian 13 or newer. Real-market signals still work."
+fi
+if [ ! -f /etc/signal.env ]; then
+  cat > /etc/signal.env <<'ENV'
+# Quotex login for OTC signals. Fill both lines, then: systemctl restart signal
+# Use a DEMO / separate account: the library is unofficial and Quotex can block the account.
+QUOTEX_EMAIL=
+QUOTEX_PASSWORD=
+# OTC_PAIRS=EURUSD,GBPUSD,USDJPY,AUDUSD,USDCAD,USDCHF,EURGBP,EURJPY,GBPJPY,AUDCAD
+ENV
+fi
+chmod 600 /etc/signal.env
+
 echo "==> Creating the always-on service"
 cat > /etc/systemd/system/signal.service <<EOF
 [Unit]
@@ -50,7 +77,8 @@ WorkingDirectory=$DIR
 Environment=HOST=$HOST
 Environment=PORT=$PORT
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/usr/bin/python3 $DIR/server.py
+EnvironmentFile=-/etc/signal.env
+ExecStart=$PY $DIR/server.py
 Restart=always
 RestartSec=5
 
@@ -94,6 +122,7 @@ if systemctl is-active --quiet signal; then
   echo "==> DONE. The signal server is running."
   echo "    Open: $URL"
   echo "    Logs: journalctl -u signal -f      Restart: systemctl restart signal"
+  echo "    OTC:  nano /etc/signal.env  (Quotex e-mail + password), then: systemctl restart signal"
 else
   echo "!! The service did not start. Last log lines:"
   journalctl -u signal --no-pager -n 30
