@@ -24,6 +24,7 @@ Only the Python standard library is used - nothing to install.
 
 import bisect
 import json
+import os
 import threading
 import time
 import urllib.parse
@@ -32,7 +33,8 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-PORT = 8000
+PORT = int(os.environ.get("PORT", "8000"))
+HOST = os.environ.get("HOST", "127.0.0.1")   # VPS: HOST=0.0.0.0 (or keep 127.0.0.1 behind nginx)
 PUBLIC_DIR = Path(__file__).parent / "public"
 
 # --------------------------------------------------------------------------
@@ -961,7 +963,7 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     _load_trades()
     threading.Thread(target=tracker_loop, daemon=True).start()
-    print(f"Signal server running:  http://localhost:{PORT}")
+    print(f"Signal server running:  http://{'localhost' if HOST == '127.0.0.1' else HOST}:{PORT}", flush=True)
     print(f"Signal results are saved in {RESULTS_FILE}")
     print("Press Ctrl+C to stop.")
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
