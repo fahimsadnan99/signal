@@ -34,6 +34,8 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import clock      # internet-corrected time for candle boundaries (this PC ran 0.65 s fast)
+import fast_feed  # live prices 1-3 s fresh (TrueFX + Yahoo without old cached copies)
 import otc_feed   # optional Quotex OTC prices (off unless QUOTEX_EMAIL / QUOTEX_PASSWORD are set)
 
 PORT = int(os.environ.get("PORT", "8000"))
@@ -256,7 +258,7 @@ def get_source(key, wait=True):
     cfg = SOURCES[key]
     with _cache_lock:
         hit = _cache.get(key)
-    if hit and time.time() - hit["time"] < cfg["ttl"]:
+    if hit and clock.now() - hit["time"] < cfg["ttl"]:
         return hit["data"]
     if not wait and hit and hit["data"]:
         if key not in _refreshing:
@@ -277,19 +279,19 @@ def _refresh_source(key):
     with _fetch_locks[key]:
         with _cache_lock:
             hit = _cache.get(key)
-        if hit and time.time() - hit["time"] < cfg["ttl"]:
+        if hit and clock.now() - hit["time"] < cfg["ttl"]:
             return hit["data"]
         try:
             data = {}
             for i in range(0, len(PAIRS), BATCH):
                 data.update(_fetch_batch(PAIRS[i:i + BATCH], cfg["interval"], cfg["range"]))
             with _cache_lock:
-                _cache[key] = {"time": time.time(), "data": data}
+                _cache[key] = {"time": clock.now(), "data": data}
             _errors.pop(key, None)
             return data
         except Exception as exc:  # keep serving old data if a fetch fails, retry in RETRY_SECONDS
             _errors[key] = str(exc)
-            retry_at = time.time() - cfg["ttl"] + RETRY_SECONDS
+            retry_at = clock.now() - cfg["ttl"] + RETRY_SECONDS
             with _cache_lock:
                 _cache[key] = {"time": retry_at, "data": hit["data"] if hit else {}}
             return hit["data"] if hit else {}
@@ -635,15 +637,36 @@ def backtest_pair(series, sr):
     return res, trades
 
 
-def build_pair_series(src, pair):
+def _with_live(ts, closes, sec, price, now):
+    """The running candle of one timeframe with its close set to the live price (new lists)."""
+    if not ts:
+        return ts, closes
+    cur = int(now) // sec * sec
+    if ts[-1] >= cur or now - ts[-1] < sec:          # Yahoo's last bar is the running one
+        return ts, closes[:-1] + [price]
+    if sec <= 900 and ts[-1] >= cur - sec:           # running bar not in Yahoo's data yet
+        return ts + [cur], closes + [price]
+    return ts, closes
+
+
+LIVE_MAX_AGE = 10   # seconds: a live price older than this is not used (and the pair is not locked)
+
+
+def build_pair_series(src, pair, live=False):
     series = {k: src[k].get(pair, ([], [])) for k in src}
+    lv = fast_feed.live(pair, LIVE_MAX_AGE) if live else None
+    if lv:
+        now = clock.now()
+        for k in list(series):
+            if k in TF_SECONDS:
+                series[k] = _with_live(*series[k], TF_SECONDS[k], lv[0], now)
     series["4h"] = to_4h(*series["1h"])
     return series
 
 
 def get_backtest():
     with _backtest_lock:
-        if _backtest["data"] and time.time() - _backtest["time"] < BACKTEST_TTL:
+        if _backtest["data"] and clock.now() - _backtest["time"] < BACKTEST_TTL:
             return _backtest["data"]
         src = {k: get_source(k) for k in ["1d", "1h", "15m", "5m", "1m_hist"]}
         per_pair = {}
@@ -664,7 +687,7 @@ def get_backtest():
         days = round((longest[-1] - longest[0]) / 86400, 1) if len(longest) > 1 else 0
         data = {"perPair": per_pair, "byConfluence": by_conf, "byKind": by_kind, "days": days}
         if any(s["trend"]["1m"]["n"] for s in per_pair.values()):
-            _backtest.update(time=time.time(), data=data)
+            _backtest.update(time=clock.now(), data=data)
         return data
 
 
@@ -746,6 +769,63 @@ def mtf_signal(closes, atr, tfs, sig):
             "score": round(sig["agree"] + min(dip, 1.0), 3)}
 
 
+# mtf+bb-1 (user, 2026-12-22): Claude's 3 Bollinger logics run next to the user's rule, and when all
+# of them agree the signal is a SUPER signal (fire card + a sound that always plays).
+# Test: 4 weeks of Yahoo 1m data, 28 pairs, train 18 days / test 3 days, UTC 21-23 (rollover) left out.
+# Win with 1 MTG step, train / test, signals a day in the test:
+#   bb1  price outside the 3.25-sigma Bollinger band (20), trade back             80.8 / 87.3   ~37
+#   bb2  outside the 3-sigma band and RSI(3) >= 90 (<= 10), trade back            80.9 / 84.9   ~86
+#   bb3  outside 2.5 sigma, RSI(3) >= 85, price >= 0.2 ATR past EMA20, back       78.9 / 81.6   ~590
+#   all 3 agree = SUPER                                                          80.7 / 90.2   ~27
+#   user rule (mtf)                                                              77.9 / 80.8   ~405
+# The user rule (pullback to EMA20 with the trend) and the Bollinger logics (price stretched far
+# from the mean, trade back) never fired on the same pair and minute the same way (0 in 4 weeks),
+# so SUPER = all 3 Bollinger logics agree. If the user rule and a Bollinger logic disagree: no signal.
+BB_N = 20
+BB_ROLLOVER_UTC = (21, 22, 23)   # real market only: thin, jumpy prices around the daily rollover
+LOGIC_TIER = {"super": 5, "bb1": 4, "bb2": 3, "mtf": 2, "bb3": 1}   # lock priority (best test MTG first)
+
+
+def rsi_last(closes, n=3):
+    """Wilder RSI of the last close (the warm-up of 100 bars is plenty for n=3)."""
+    x = closes[-100:]
+    if len(x) < n + 2:
+        return 50.0
+    diffs = [b - a for a, b in zip(x, x[1:])]
+    au = sum(max(d, 0) for d in diffs[:n]) / n
+    ad = sum(max(-d, 0) for d in diffs[:n]) / n
+    for d in diffs[n:]:
+        au = (au * (n - 1) + max(d, 0)) / n
+        ad = (ad * (n - 1) + max(-d, 0)) / n
+    return 100.0 if ad == 0 else 100 - 100 / (1 + au / ad)
+
+
+def bb_signals(closes, atr):
+    """The 3 Bollinger logics on 1m closes (last close = live price). {} when nothing fires."""
+    if not atr or len(closes) < EMA_SLOW + 2:
+        return {}
+    w = closes[-BB_N:]
+    mean = sum(w) / BB_N
+    std = (sum((v - mean) ** 2 for v in w) / BB_N) ** 0.5
+    if std <= 0:
+        return {}
+    z = (closes[-1] - mean) / std
+    r3 = rsi_last(closes)
+    stretch = (closes[-1] - ema_full(closes, EMA_FAST)[-1]) / atr
+    g = 1 if z > 0 else -1
+    hot = (r3 - 50) * g            # RSI pushed the same way as the band break
+    fired = {
+        "bb1": abs(z) >= 3.25,
+        "bb2": abs(z) >= 3 and hot >= 40,
+        "bb3": abs(z) >= 2.5 and hot >= 35 and stretch * g >= 0.2,
+    }
+    names = [k for k, v in fired.items() if v]
+    if not names:
+        return {}
+    return {"signal": "down" if g > 0 else "up", "logics": names,
+            "z": round(z, 2), "rsi3": round(r3, 1), "stretch": round(stretch, 3)}
+
+
 def fade_family(bet, tfs, bias, price, levels, atr):
     t4 = [tfs[tf]["trend"] for tf in ("4h", "1h", "15m", "5m")]
     if t4[0] == bet and all(t == bet for t in t4):
@@ -760,8 +840,10 @@ def fade_family(bet, tfs, bias, price, levels, atr):
 
 
 def pick_strongest(rows):
-    cands = sorted((r for r in rows if r["strong"] and r["signal"] in ("up", "down") ),
-                   key=lambda r: (r["checks"].get("winPct") or 0, r["stars"], r["score"]), reverse=True)
+    # mtf mode: score = logic tier * 10 + strength, so SUPER > bb1 > bb2 > user rule > bb3
+    order = (lambda r: (r["score"],)) if SIGNAL_MODE == "mtf" else (
+        lambda r: (r["checks"].get("winPct") or 0, r["stars"], r["score"]))
+    cands = sorted((r for r in rows if r["strong"] and r["signal"] in ("up", "down")), key=order, reverse=True)
     used, picked = {}, []
     for r in rows:
         if r["strong"] and r not in cands:
@@ -782,10 +864,10 @@ def analyse(fresh=True):
         results = dict(zip(LIVE_SOURCES, pool.map(lambda k: get_source(k, wait=fresh), LIVE_SOURCES)))
     bt = get_backtest() if BACKTEST_ENABLED else {"perPair": {}, "byConfluence": {}, "byKind": {}, "days": 0}
 
-    now = time.time()
+    now = clock.now()
     rows = []
     # Real market (Yahoo) and, when it is switched on, Quotex OTC: the same rule runs on both.
-    markets = [(pair, build_pair_series(results, pair), "real") for pair in PAIRS]
+    markets = [(pair, build_pair_series(results, pair, live=True), "real") for pair in PAIRS]
     markets += [(pair, otc_feed.series(pair), "otc") for pair in otc_feed.pairs()]
     for pair, series, market in markets:
         if not series["1m"][1] and not series["5m"][1]:
@@ -799,6 +881,8 @@ def analyse(fresh=True):
         note_live_price(pair, price, now)
         prev_day = day_c[-2] if len(day_c) >= 2 else None
         stale = (now - price_ts[-1] > 600) if price_ts else True
+        lv = fast_feed.live(pair) if market == "real" else None
+        age = lv[1] if lv else (now - price_ts[-1] if price_ts else 9999)   # seconds since the price was current
 
         sr = SupportResistance(series)
         levels, atr = sr.levels_at(now)
@@ -815,8 +899,25 @@ def analyse(fresh=True):
         if SIGNAL_MODE == "mtf":
             m = mtf_signal(price_c, atr, tfs, sig) if price else None
             d = dict(d, signal=m["signal"] if m else "wait", kind="mtf")
-            stars, points, checks = (m["stars"], [], m["checks"]) if m else (0, [], {})
-            strong, match, mscore = bool(m), 0, (m["score"] if m else 0)
+            stars, points, checks = (m["stars"], [], dict(m["checks"], logics=["mtf"])) if m else (0, [], {})
+            strong, match = bool(m), 0
+            mscore = LOGIC_TIER["mtf"] * 10 + m["score"] if m else 0
+            use_bb = price and (market == "otc" or time.gmtime(now).tm_hour not in BB_ROLLOVER_UTC)
+            bb = bb_signals(price_c, atr) if use_bb else {}
+            if bb and bb["logics"] == ["bb3"] and not (m and m["signal"] == bb["signal"]):
+                bb = {}   # user (2026-12-22): BB-3 alone loses too often; it needs BB-1, BB-2 or the user rule too
+            if bb and m and m["signal"] != bb["signal"]:
+                d = dict(d, signal="wait")          # the user rule and a Bollinger logic disagree: skip
+                stars, checks, strong, mscore = 0, {}, False, 0
+            elif bb:
+                sup = len(bb["logics"]) == 3
+                kind = "super" if sup else "mtf" if bb["logics"] == ["bb3"] else bb["logics"][0]   # bb3 + user rule
+                d = dict(d, signal=bb["signal"], kind=kind)
+                stars = 5 if sup or kind in ("bb1", "bb2") else max(stars, 4)
+                checks = dict(checks, z=bb["z"], rsi3=bb["rsi3"], stretch=bb["stretch"],
+                              logics=(["mtf"] if m else []) + bb["logics"], super=sup)
+                strong = True
+                mscore = LOGIC_TIER[kind] * 10 + min(abs(bb["z"]), 9.9)
         if SIGNAL_MODE == "fade":
             f = fade_signal(price_c, atr, sig["bias"]) if price else None
             d = dict(d, signal=f["signal"] if f else "wait", kind="fade")
@@ -840,6 +941,8 @@ def analyse(fresh=True):
             "price": price,
             "changePct": ((price - prev_day) / prev_day * 100) if price and prev_day else None,
             "updated": price_ts[-1] if price_ts else None,
+            "age": round(age, 1),
+            "priceSrc": lv[2] if lv else ("quotex" if market == "otc" else "yahoo-1m"),
             "stale": stale,
             "timeframes": {tf: tfs[tf]["trend"] for tf in TIMEFRAMES},
             "confirmMove": tfs[CONFIRM_TF]["move"],
@@ -865,8 +968,10 @@ def analyse(fresh=True):
             "rank": None,
         })
 
-    for market in ("real", "otc"):   # each market gets its own best picks (user: OTC alongside real)
-        pick_strongest([r for r in rows if r["market"] == market])
+    for r in rows:   # user: only pairs whose LIVE market is open on Quotex (no OTC)
+        if r["strong"] and not quotex_live(r["pair"]):
+            r["strong"] = False
+    pick_strongest(rows)
     return {
         "serverTime": now,
         "higherTfs": HIGHER_TFS,
@@ -880,6 +985,8 @@ def analyse(fresh=True):
         "backtest": {"days": bt["days"], "byConfluence": bt["byConfluence"], "byKind": bt["byKind"]},
         "errors": dict(_errors),
         "otc": otc_feed.status(),
+        "feed": fast_feed.status(),
+        "clock": clock.status(),
         "pairs": rows,
     }
 
@@ -893,8 +1000,28 @@ def analyse(fresh=True):
 
 RESULT_MIN_STARS = 4
 LOCK_FROM, LOCK_TO = 50, 58   # seconds of the minute when the next minute's signals are locked
-LOCK_MAX = 2                  # user: 1 or 2 strong signals per minute (per market: real and OTC)
-RULE_VERSION = "mtf-1"   # results are shown for the current rule only (older ones stay in the file)
+LOCK_MAX = 2                  # user (2026-12-22): at most 2 signals a minute IN ALL, the strongest first
+SHOW_OTC = False              # user (2026-12-22): no Quotex OTC signals, only Quotex's LIVE market
+# Pairs Quotex usually offers as a LIVE (non-OTC) market. NZD pairs are left out: on Quotex they
+# are mostly OTC only (user saw NZDCHF only as OTC). Change it with the env var QUOTEX_LIVE_PAIRS.
+# When the Quotex login is set (QUOTEX_EMAIL / QUOTEX_PASSWORD), Quotex itself is asked every 5
+# minutes whether each pair's LIVE market is open, and that answer wins over this list.
+QUOTEX_LIVE_DEFAULT = [
+    "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "EURGBP", "EURJPY", "GBPJPY",
+    "AUDJPY", "EURAUD", "EURCAD", "EURCHF", "GBPAUD", "GBPCAD", "GBPCHF", "AUDCAD", "AUDCHF",
+    "CADJPY", "CHFJPY", "CADCHF",
+]
+QUOTEX_LIVE_PAIRS = [p.strip().upper() for p in os.environ.get("QUOTEX_LIVE_PAIRS", "").split(",") if p.strip()] \
+    or QUOTEX_LIVE_DEFAULT
+
+
+def quotex_live(pair):
+    """May a signal be given on this pair? Only where Quotex's LIVE (non-OTC) market is open."""
+    if otc_feed.is_otc(pair):
+        return SHOW_OTC
+    asked = otc_feed.real_open(pair)          # None when not logged in to Quotex
+    return asked if asked is not None else pair in QUOTEX_LIVE_PAIRS
+RULE_VERSION = "mtf+bb-2"   # bb-2: BB-3 only with BB-1/BB-2/user rule; results are shown for the current rule only (older ones stay in the file)
 RESULTS_FILE = Path(__file__).parent / "data" / "results.json"
 RESULTS_KEEP = 2000
 TRACK_EVERY = 20             # seconds between background checks (also runs with no browser open)
@@ -950,21 +1077,22 @@ def record_and_resolve(data):
             entry = int(now) // 60 * 60 + 60
             have = [t for t in _trades if t.get("rule") == RULE_VERSION and t["entryTime"] == entry]
             taken = {t["pair"] for t in have}
-            for market in ("real", "otc"):
-                room = LOCK_MAX - sum(1 for t in have if _market(t["pair"]) == market)
-                picks = sorted((r for r in data["pairs"] if r["market"] == market and r["strong"]
-                                and r["signal"] in ("up", "down") and r["stars"] >= RESULT_MIN_STARS
-                                and r["pair"] not in taken),
-                               key=lambda r: r.get("rank") or 99)
-                for r in picks[:max(0, room)]:
-                    _trades.append({
-                        "id": f"{r['pair']}-{entry}", "rule": RULE_VERSION, "market": market,
-                        "pair": r["pair"], "dir": r["signal"], "kind": r["kind"], "stars": r["stars"],
-                        "checks": r.get("checks") or {}, "signalAt": now, "signalPrice": r["price"],
-                        "entryTime": entry, "entryPrice": None,
-                        "r1": "pending", "r1Price": None, "r2": "pending", "r2Price": None,
-                    })
-                    changed = True
+            room = LOCK_MAX - len(have)            # 2 a minute in all (user), SUPER first
+            picks = sorted((r for r in data["pairs"] if r["strong"] and quotex_live(r["pair"])
+                            and r["signal"] in ("up", "down") and r["stars"] >= RESULT_MIN_STARS
+                            and r["pair"] not in taken
+                            and (r["market"] == "otc" or r.get("age", 0) <= LIVE_MAX_AGE)),   # fresh price only
+                           key=lambda r: -r["score"])        # score = logic tier * 10 + strength
+            for r in picks[:max(0, room)]:
+                _trades.append({
+                    "id": f"{r['pair']}-{entry}", "rule": RULE_VERSION, "market": r["market"],
+                    "pair": r["pair"], "dir": r["signal"], "kind": r["kind"], "stars": r["stars"],
+                    "super": bool(r["checks"].get("super")),
+                    "checks": r.get("checks") or {}, "signalAt": now, "signalPrice": r["price"],
+                    "entryTime": entry, "entryPrice": None,
+                    "r1": "pending", "r1Price": None, "r2": "pending", "r2Price": None,
+                })
+                changed = True
 
         for t in _trades:
             if t["r2"] != "pending":
@@ -974,15 +1102,22 @@ def record_and_resolve(data):
             for stamp, c in zip(ts, cl):
                 minutes[int(stamp) // 60 * 60] = c
             last = max(minutes) if minutes else 0
+            fast = {} if otc_feed.is_otc(t["pair"]) else fast_feed.closes(t["pair"])
+            if fast:   # closes seen live in each minute's last seconds: exact, and known right after the close
+                minutes.update({m: v[0] for m, v in fast.items()})
+                last = max(last, max(fast) + 60)
+            stamp = lambda m: round(fast[m][1], 2) if m in fast else None   # when that price was current
             e = t["entryTime"]
             if t["entryPrice"] is None and last >= e:
-                t["entryPrice"] = _close_at(minutes, e - 60)
+                t["entryPrice"] = _close_at(minutes, e - 60)   # price at the entry moment = open of the trade candle
+                t["entryAt"] = stamp(e - 60)
                 changed = True
             if t["entryPrice"] is not None:
                 for res, bar in (("r1", e), ("r2", e + 60)):
                     if t[res] == "pending" and last >= bar + 60:
-                        close = _close_at(minutes, bar)
+                        close = _close_at(minutes, bar)       # price when that candle closed
                         t[res], t[res + "Price"] = _outcome(t["dir"], t["entryPrice"], close), close
+                        t[res + "At"] = stamp(bar)
                         changed = True
             if t["r2"] == "pending" and now - e > VOID_AFTER:
                 for res in ("r1", "r2"):
@@ -1035,9 +1170,23 @@ def locked_signals(now):
     """Signals on screen: locked for the next minute, the trade minute still running, or - after a
     loss (or while the result is not known yet) - the 1-step MTG minute still running."""
     with _trades_lock:
-        out = [dict(t) for t in _trades if t.get("rule") == RULE_VERSION and t["signalAt"] <= now and (
-            t["entryTime"] + 60 > now or (t["entryTime"] + 120 > now and t["r1"] in ("pending", "loss")))]
+        out = [dict(t) for t in _trades if t.get("rule") == RULE_VERSION and t["signalAt"] <= now
+               and now < _card_end(t) + SHOW_RESULT]
+    for t in out:
+        t["final"] = _final(t)
     return sorted(out, key=lambda t: (-t["entryTime"], t["signalAt"]))
+
+
+SHOW_RESULT = 10   # seconds the card stays with its WIN / LOSS after the candle closed (user: show it clearly)
+
+
+def _card_end(t):
+    e = t["entryTime"]
+    if t["r1"] == "pending":
+        return max(e + 60, min(e + 120, clock.now()))   # still waiting for the close price
+    if t["r1"] == "loss" and t["r2"] == "pending":
+        return min(max(e + 120, clock.now()), e + 180)   # MTG minute running / its close price coming
+    return e + (120 if t["r1"] == "loss" else 60)
 
 
 def tracker_loop():
@@ -1048,8 +1197,8 @@ def tracker_loop():
         except Exception as exc:  # never let the tracker die
             _errors["tracker"] = str(exc)
         # wake at these seconds: 50/54 lock the next minute's signals, the rest check results
-        sec = time.time() % 60
-        marks = (2, 6, 10, 15, 25, 35, LOCK_FROM + 0.5, LOCK_FROM + 4.5)   # early seconds: catch the 1m result fast
+        sec = clock.now() % 60
+        marks = (0.8, 2, 4, 8, 15, 25, 35, LOCK_FROM + 0.5, LOCK_FROM + 4.5)   # right after the close: result at once
         time.sleep(min((m - sec) % 60 or 60 for m in marks))
 
 
@@ -1101,7 +1250,7 @@ class Handler(SimpleHTTPRequestHandler):
         payload = gz_body if use_gz else body
         self.send_response(code)
         self.send_header("Content-Type", ctype)
-        self.send_header("X-Now", f"{time.time():.3f}")   # exact server clock (the API body can be ~1 s old)
+        self.send_header("X-Now", f"{clock.now():.3f}")   # exact server clock (the API body can be ~1 s old)
         self.send_header("Cache-Control", cache)
         if gz_body is not None:
             self.send_header("Vary", "Accept-Encoding")
@@ -1117,9 +1266,9 @@ class Handler(SimpleHTTPRequestHandler):
     def _api(self, head=False):
         try:
             with _api_lock:
-                if time.time() - _api_cache["time"] > API_CACHE_SECONDS:
+                if clock.now() - _api_cache["time"] > API_CACHE_SECONDS:
                     raw = build_api()
-                    _api_cache.update(time=time.time(), raw=raw, gz=gzip.compress(raw, 6))
+                    _api_cache.update(time=clock.now(), raw=raw, gz=gzip.compress(raw, 6))
                 raw, gz = _api_cache["raw"], _api_cache["gz"]
             self._send(200, raw, "application/json", "no-store", gz, head=head)
         except Exception as exc:
@@ -1171,6 +1320,9 @@ class Handler(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     _load_trades()
+    clock.start()          # first: every candle boundary uses the corrected time
+    fast_feed.start(PAIRS)
+    otc_feed.watch_real(PAIRS)
     otc_feed.start()
     print("Quotex OTC: " + ("on" if otc_feed.enabled() else "off - set QUOTEX_EMAIL and QUOTEX_PASSWORD to switch it on"), flush=True)
     threading.Thread(target=tracker_loop, daemon=True).start()

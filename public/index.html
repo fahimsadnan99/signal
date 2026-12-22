@@ -76,8 +76,43 @@
   .brand picture { display: block; flex: none; }
   .logo { height: 108px; width: auto; display: block; margin: -18px -6px -18px -10px; flex: none;
     filter: drop-shadow(0 6px 18px rgba(0, 0, 0, .55)) drop-shadow(0 0 22px rgba(90, 220, 60, .18));
-    animation: logoFloat 5s ease-in-out infinite; }
+    animation: logoFloat 5s ease-in-out infinite, logoBattle 4s ease-in-out infinite; }
   @keyframes logoFloat { 50% { transform: translateY(-3px) scale(1.02); } }
+  /* animated logo (user, 2026-12-22): bull vs bear glow, aura ring, shine, rising ▲▼ sparks, tap to clash */
+  @keyframes logoBattle {
+    0%, 100% { filter: drop-shadow(0 6px 18px rgba(0,0,0,.55)) drop-shadow(-7px 0 16px rgba(0,224,164,.45)); }
+    50%      { filter: drop-shadow(0 6px 18px rgba(0,0,0,.55)) drop-shadow(7px 0 16px rgba(255,77,109,.42)); } }
+  .logo-box { position: relative; display: block; flex: none; cursor: pointer; isolation: isolate;
+    animation: logoIn .9s cubic-bezier(.2,1.4,.4,1) both; -webkit-tap-highlight-color: transparent; }
+  @keyframes logoIn { from { transform: scale(.55) rotate(-10deg); opacity: 0; filter: blur(6px); } }
+  .logo-box::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 88px; height: 88px;
+    margin: -44px 0 0 -44px; border-radius: 50%; opacity: .55; filter: blur(14px);
+    background: conic-gradient(from 0deg, rgba(0,224,164,.75), transparent 30%, rgba(255,77,109,.7) 50%, transparent 80%, rgba(0,224,164,.75));
+    animation: logoSpin 6s linear infinite; }
+  .logo-box::after { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 96px; height: 96px;
+    margin: -48px 0 0 -48px; border-radius: 50%; border: 1.5px dashed rgba(255,255,255,.14);
+    animation: logoSpin 18s linear infinite reverse; }
+  @keyframes logoSpin { to { transform: rotate(360deg); } }
+  .logo-shine { position: absolute; inset: 0; pointer-events: none;
+    -webkit-mask: url(logo.webp) center / contain no-repeat; mask: url(logo.webp) center / contain no-repeat;
+    background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.75) 50%, transparent 60%) no-repeat;
+    background-size: 250% 100%; background-position: 160% 0; animation: logoFloat 5s ease-in-out infinite, logoShine 4.5s 1.2s ease-in-out infinite; }
+  @keyframes logoShine { 0%, 60% { background-position: 160% 0; } 100% { background-position: -60% 0; } }
+  .logo-spark { position: absolute; bottom: 18%; font: 800 10px/1 "Space Grotesk", sans-serif; opacity: 0; pointer-events: none;
+    animation: logoSpark 3.2s ease-out infinite; }
+  .logo-spark.u { color: #00e0a4; text-shadow: 0 0 8px rgba(0,224,164,.9); }
+  .logo-spark.d { color: #ff4d6d; text-shadow: 0 0 8px rgba(255,77,109,.9); }
+  @keyframes logoSpark { 0% { transform: translateY(0) scale(.6); opacity: 0; } 15% { opacity: 1; }
+    100% { transform: translateY(-62px) scale(1.15); opacity: 0; } }
+  .logo-spark.d { animation-name: logoSparkD; }
+  @keyframes logoSparkD { 0% { transform: translateY(-58px) scale(.6); opacity: 0; } 15% { opacity: 1; }
+    100% { transform: translateY(4px) scale(1.15); opacity: 0; } }
+  .logo-box.clash .logo { animation: logoClash .55s ease-in-out; }
+  .logo-box.clash::before { opacity: 1; filter: blur(8px); }
+  @keyframes logoClash { 0%, 100% { transform: none; } 20% { transform: translateX(-4px) rotate(-4deg) scale(1.08); }
+    40% { transform: translateX(4px) rotate(4deg) scale(1.1); filter: brightness(1.6) drop-shadow(0 0 20px rgba(255,255,255,.6)); }
+    60% { transform: translateX(-3px) rotate(-2deg); } 80% { transform: translateX(2px); } }
+  @media (prefers-reduced-motion: reduce) { .logo, .logo-box, .logo-box::before, .logo-box::after, .logo-shine, .logo-spark { animation: none !important; } }
   h1 { margin: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
     font: 700 30px "Space Grotesk", sans-serif; letter-spacing: .3px; line-height: 1.1; }
   h1 { background: linear-gradient(90deg, #fff 0%, #ffe8a3 35%, var(--gold) 50%, #fff 65%, var(--up) 100%); background-size: 220% 100%;
@@ -298,7 +333,23 @@
   @keyframes wmSheen { 0%, 55% { transform: translateX(-160px); } 100% { transform: translateX(var(--wm-w)); } }
   .wm-live { transform-box: fill-box; transform-origin: 50% 100%; animation: wmLive 1.1s ease-in-out infinite alternate; }
   @keyframes wmLive { from { transform: scaleY(.55); } to { transform: scaleY(1.1); } }
-  @media (prefers-reduced-motion: reduce) { .scanner *, .wordmark * { animation: none !important; } .sc-hit, .sc-blip { opacity: .8; } }
+  /* wordmark as a live chart: trend line drawn through the letters, a light running along it, ticking candles */
+  .wm-grid line { stroke: var(--line, rgba(255,255,255,.08)); stroke-dasharray: 2 4; }
+  .wm-area { opacity: 0; animation: wmFade 1s .9s ease-out forwards; }
+  @keyframes wmFade { to { opacity: 1; } }
+  .wm-trend { fill: none; stroke: url(#wmTrend); stroke-width: 1.8; stroke-linecap: round; opacity: .8; stroke-linejoin: round;
+    stroke-dasharray: 1; stroke-dashoffset: 1; animation: wmDraw 1.7s .25s cubic-bezier(.6,.1,.3,1) forwards;
+    filter: drop-shadow(0 0 4px var(--wm-glow, rgba(0,224,164,.6))); }
+  @keyframes wmDraw { to { stroke-dashoffset: 0; } }
+  .wm-flow { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: .05 .95; opacity: 0;
+    animation: wmFlow 3.2s 2s linear infinite; filter: drop-shadow(0 0 5px #fff); }
+  @keyframes wmFlow { 0% { stroke-dashoffset: 1.05; opacity: .9; } 85% { opacity: .9; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+  .wm-dot { opacity: 0; animation: wmFade .3s 1.9s forwards; }
+  .wm-ripple { transform-box: fill-box; transform-origin: center; opacity: 0; animation: wmRipple 1.8s 2s ease-out infinite; }
+  @keyframes wmRipple { 0% { transform: scale(1); opacity: .8; } 100% { transform: scale(4.5); opacity: 0; } }
+  .wm-b { transition: filter .45s ease; }
+  .wm-b.tick { filter: brightness(1.9) drop-shadow(0 0 6px var(--wm-glow, rgba(0,224,164,.7))); transition-duration: .08s; }
+  @media (prefers-reduced-motion: reduce) { .scanner *, .wordmark * { animation: none !important; } .wm-trend { stroke-dashoffset: 0; } .wm-area, .wm-dot { opacity: 1; } .sc-hit, .sc-blip { opacity: .8; } }
   @keyframes sweep { to { transform: rotate(360deg); } }
 
   .err { margin-top: 14px; color: var(--down); font-size: 13px; }
@@ -359,6 +410,9 @@
     header { gap: 10px; }
     .brand { gap: 10px; }
     .logo { height: 70px; margin: -12px -4px -12px -8px; }
+    .logo-box::before { width: 60px; height: 60px; margin: -30px 0 0 -30px; }
+    .logo-box::after { width: 66px; height: 66px; margin: -33px 0 0 -33px; }
+    .logo-spark { font-size: 8px; }
     h1 { font-size: 20px; gap: 7px; }
     .wordmark svg { height: 24px; }
     .scanner { width: 210px; }
@@ -600,6 +654,87 @@
   .tc-mtg { margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--line); font-size: 11.5px; color: var(--dim); text-align: center; }
   .tc-mtg b { color: var(--muted); font-weight: 600; }
 
+  /* entry vs close comparison */
+  .cmp { display: block; margin-top: 3px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cmp b { font-weight: 600; color: var(--text); }
+  .cmp i { font-style: normal; margin-left: 4px; font-weight: 700; }
+  .cmp.w i { color: var(--up); } .cmp.l i { color: var(--down); }
+  .tc .lockbar.res-w { color: var(--up); background: var(--up-soft); border-color: rgba(0, 224, 164, .4); }
+  .tc .lockbar.res-l { color: var(--down); background: var(--down-soft); border-color: rgba(255, 77, 109, .4); }
+  .tc .lockbar.res-w::before, .tc .lockbar.res-l::before { width: 100%; opacity: .1; }
+  .rrow .ep { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .rrow .ep .cmp { margin-top: 0; }
+  .rrow .tt2 { font-size: 10px; color: var(--dim); }
+  @media (max-width: 640px) {
+    .rrow .ep { display: flex !important; grid-area: ep; padding-top: 4px; border-top: 1px dashed var(--line); }
+    .rrow { grid-template-columns: 1fr auto; grid-template-areas: "pr r1" "tm dr" "ep ep"; }
+    .rrow .c1 { grid-row: auto; justify-self: end; }
+    .rrow .dr { justify-self: end; }
+  }
+  /* ================= logic chips (user rule + 3 Bollinger logics) ================= */
+  .tc-logics { display: flex; align-items: center; gap: 5px; margin: 0 0 9px; font-size: 10.5px; color: var(--dim); white-space: nowrap; overflow: hidden; }
+  .tc-logics > span:first-child { flex: none; margin-right: 1px; }
+  .lg { flex: 1 1 0; min-width: 0; text-align: center; padding: 4px 4px 3px; border-radius: 8px; overflow: hidden; text-overflow: ellipsis;
+    font: 700 10px "Hind Siliguri", sans-serif; color: var(--dim); background: rgba(255, 255, 255, .035); border: 1px dashed rgba(255, 255, 255, .08); }
+  .lg.on { color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
+  .lg.on::before { content: "✓ "; }
+  .lg.me { flex-grow: 1.7; }
+
+  /* ================= SUPER signal: card on fire ================= */
+  .card.tc.super { border-color: transparent;
+    background: radial-gradient(120% 65% at 50% 118%, rgba(255, 96, 20, .5), transparent 62%),
+                linear-gradient(165deg, rgba(46, 24, 16, .96), rgba(16, 10, 12, .97));
+    animation: superGlow 1.5s ease-in-out infinite; }
+  .card.tc.super.new { animation: rise .6s both, superGlow 1.5s ease-in-out infinite, superShake .45s .6s 3; }
+  .card.tc.super.enter { animation: rise .6s cubic-bezier(.2, .8, .2, 1) both, superGlow 1.5s ease-in-out infinite; }
+  @keyframes superGlow {
+    0%, 100% { box-shadow: 0 0 20px -2px rgba(255, 110, 20, .55), 0 0 60px -12px rgba(255, 60, 0, .5); }
+    50% { box-shadow: 0 0 34px 1px rgba(255, 160, 40, .8), 0 0 95px -8px rgba(255, 70, 0, .65); } }
+  @keyframes superShake { 25% { transform: translateX(-3px) rotate(-.4deg); } 75% { transform: translateX(3px) rotate(.4deg); } }
+  .card.tc.super::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 2px; pointer-events: none; z-index: 2;
+    background: conic-gradient(from var(--angle), #ff2a00, #ff9d00, #fff1a8, #ff6a00, #ff2a00, #ffb300, #ff2a00);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+    animation: orbit 1.8s linear infinite; }
+  .card.tc.super::after { background: radial-gradient(closest-side, rgba(255, 120, 30, .28), transparent); }
+  .flames, .embers { position: absolute !important; left: 0; right: 0; bottom: 0; pointer-events: none; z-index: 0 !important; }
+  .flames { height: 36%; opacity: .72; -webkit-mask-image: linear-gradient(to top, #000 35%, transparent); mask-image: linear-gradient(to top, #000 35%, transparent); }
+  .flames i { position: absolute; bottom: -14px; left: var(--x); width: calc(58px * var(--s)); height: calc(104px * var(--s)); margin-left: calc(-29px * var(--s));
+    border-radius: 50% 50% 38% 38% / 66% 66% 34% 34%; transform-origin: 50% 100%; filter: blur(3px); mix-blend-mode: screen;
+    background: radial-gradient(ellipse at 50% 92%, #fff7c8 0%, #ffd34a 16%, #ff8a00 38%, rgba(255, 50, 0, .65) 58%, transparent 72%);
+    animation: flick var(--d) ease-in-out infinite alternate; animation-delay: var(--dl); }
+  @keyframes flick {
+    0% { transform: scale(1, 1) skewX(0); opacity: .9; }
+    35% { transform: scale(1.1, 1.28) skewX(-5deg); opacity: 1; }
+    70% { transform: scale(.94, 1.08) skewX(4deg); opacity: .8; }
+    100% { transform: scale(1.04, .88) skewX(-2deg); opacity: .92; } }
+  .embers { top: 0; overflow: hidden; border-radius: inherit; }
+  .embers i { position: absolute; bottom: -6px; left: var(--x); width: 3px; height: 3px; border-radius: 50%; background: #ffd25e;
+    box-shadow: 0 0 6px 1px #ff8a00; opacity: 0; animation: ember var(--d) linear infinite; animation-delay: var(--dl); }
+  @keyframes ember { 0% { transform: translate(0, 0) scale(1); opacity: 0; } 10% { opacity: 1; }
+    100% { transform: translate(var(--dx), -260px) scale(.3); opacity: 0; } }
+  .tc-ribbon.sup { color: #fff; text-shadow: 0 1px 2px rgba(120, 20, 0, .8); letter-spacing: .3px;
+    background: linear-gradient(90deg, #ff2a00, #ff9d00, #ffd54a, #ff9d00, #ff2a00); background-size: 200% 100%;
+    box-shadow: 0 4px 18px rgba(255, 90, 0, .6); animation: fireSlide 1.6s linear infinite; }
+  @keyframes fireSlide { to { background-position: -200% 0; } }
+  .card.tc.super .tc-dir { border-color: rgba(255, 140, 40, .55); }
+  .card.tc.super .tc-tf { background: rgba(8, 4, 4, .62); }
+  .card.tc.super .tc-mtg { color: #ffe2b8; text-shadow: 0 1px 3px #000, 0 0 8px #000; border-top-color: rgba(255, 170, 80, .3); }
+  .card.tc.super .tc-mtg b { color: #fff; }
+  .card.tc.super .tc-stars i.on { color: #ffb02e; text-shadow: 0 0 10px rgba(255, 120, 0, .9); }
+  .card.tc.super .tc-stars small { color: #ffb02e; }
+  .card.tc.super .lg.on { color: #ffc04d; background: rgba(255, 120, 20, .16); border-color: rgba(255, 150, 50, .5); }
+  .snd-unlock { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 12px; padding: 9px 14px; border-radius: 14px; cursor: pointer;
+    font-size: 13px; color: #ffd9a8; background: linear-gradient(90deg, rgba(255, 80, 0, .16), rgba(255, 170, 0, .1)); border: 1px solid rgba(255, 140, 40, .45);
+    animation: unlockPulse 1.8s ease-in-out infinite; }
+  .snd-unlock[hidden] { display: none; }
+  @keyframes unlockPulse { 50% { box-shadow: 0 0 22px rgba(255, 120, 20, .35); } }
+  .rrow .sup { margin-right: 2px; }
+  @media (max-width: 640px) {
+    .tc-logics { gap: 4px; margin-bottom: 7px; } .lg { font-size: 9.5px; padding: 3px 2px 2px; }
+    .flames { height: 40%; }
+  }
+  @media (prefers-reduced-motion: reduce) { .flames i, .embers i, .card.tc.super, .tc-ribbon.sup { animation: none !important; } }
+
   @media (max-width: 640px) {
     .card.tc { padding: 11px 12px 9px; border-radius: 18px; }
     .card.tc:has(.tc-ribbon) { padding-top: 20px; }
@@ -626,7 +761,12 @@
 <div class="wrap">
   <header>
     <div class="brand">
-      <picture><source srcset="logo.webp" type="image/webp"><img class="logo" src="logo.png" width="420" height="237" alt="Trader Sadnan লোগো" decoding="async" fetchpriority="high"></picture>
+      <span class="logo-box" id="logo-box" title="Trader Sadnan">
+        <picture><source srcset="logo.webp" type="image/webp"><img class="logo" src="logo.png" width="420" height="237" alt="Trader Sadnan লোগো" decoding="async" fetchpriority="high"></picture>
+        <span class="logo-shine"></span>
+        <i class="logo-spark u" style="left:14%;animation-delay:.2s">▲</i><i class="logo-spark d" style="left:78%;animation-delay:1s">▼</i>
+        <i class="logo-spark u" style="left:30%;animation-delay:1.8s">▲</i><i class="logo-spark d" style="left:64%;animation-delay:2.6s">▼</i>
+      </span>
       <div>
         <h1><span class="sr-only">Trader Sadnan</span><span class="wordmark" id="wordmark" aria-hidden="true"></span> <span class="tag">LIVE SIGNALS</span></h1>
         <div class="sub">মাল্টি-টাইমফ্রেম সিগন্যাল · রিয়াল মার্কেট কারেন্সি পেয়ার · <span class="live">পরের ১ মিনিট</span></div>
@@ -668,6 +808,7 @@
     </div>
   </div>
 
+  <div class="snd-unlock" id="snd-unlock">🔥 সুপার সিগন্যালের শব্দ চালু রাখতে স্ক্রিনে একবার ট্যাপ করুন</div>
   <div class="cards" id="cards">
     <div class="empty scan-empty"></div>
   </div>
@@ -684,6 +825,7 @@
     <div class="res-list" id="res-list"></div>
   </section>
 </div>
+
 
 <script>
 const BN = s => String(s).replace(/\d/g, d => "০১২৩৪৫৬৭৮৯"[d]);
@@ -869,6 +1011,82 @@ function beep(dir, stars = 4) {
   } catch (e) {}
 }
 
+/* ---------- logics on the card: the user's rule + Claude's 3 Bollinger logics ---------- */
+const LOGICS = [
+  ["mtf", "আপনার লজিক", "আপনার লজিক: ৩+ বড় টাইমফ্রেম + ১ মিনিট একদিকে, দাম EMA20-এ পুলব্যাক"],
+  ["bb1", "BB-১", "বলিঞ্জার ১: দাম ৩.২৫σ ব্যান্ডের বাইরে → উল্টো দিকে ট্রেড"],
+  ["bb2", "BB-২", "বলিঞ্জার ২: ৩σ ব্যান্ডের বাইরে + RSI(3) ৯০/১০ পার → উল্টো দিকে"],
+  ["bb3", "BB-৩", "বলিঞ্জার ৩: ২.৫σ ব্যান্ডের বাইরে + RSI(3) ৮৫/১৫ + EMA20 থেকে দূরে → উল্টো দিকে"],
+];
+const LOGIC_NAME = { mtf: "আপনার লজিক (মাল্টি-টাইমফ্রেম)", bb1: "বলিঞ্জার লজিক ১", bb2: "বলিঞ্জার লজিক ২",
+  bb3: "বলিঞ্জার লজিক ৩", super: "🔥 সুপার — ৩টা বলিঞ্জার লজিক একসাথে" };
+const FIRE_HTML = (() => {
+  const fl = [[4, .8, .9], [15, 1.05, 1.2], [27, .85, 1], [39, 1.2, 1.35], [51, .95, 1.05], [62, 1.15, 1.25], [74, .9, .95], [86, 1.1, 1.3], [97, .8, 1.1]]
+    .map(([x, sc, d], k) => `<i style="--x:${x}%;--s:${sc};--d:${d * .55}s;--dl:-${(k * .17).toFixed(2)}s"></i>`).join("");
+  const em = Array.from({ length: 12 }, (_, k) => `<i style="--x:${(k * 8.3 + 3).toFixed(1)}%;--d:${(2.2 + (k * 7 % 5) * .35).toFixed(2)}s;--dl:-${(k * .41).toFixed(2)}s;--dx:${(k % 2 ? 1 : -1) * (8 + k * 3 % 22)}px"></i>`).join("");
+  return `<span class="flames">${fl}</span><span class="embers">${em}</span>`;
+})();
+
+/* ---------- SUPER alert: fire whoosh + power stabs + fanfare, twice, then a spoken line ----------
+   Browsers only allow sound after one tap on the page, so the first tap anywhere unlocks it. */
+function fireWhoosh(at, vol) {
+  const ctx = audioCtx, len = Math.floor(ctx.sampleRate * .9), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.6);
+  const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+  src.buffer = buf; bp.type = "bandpass"; bp.Q.value = .9;
+  bp.frequency.setValueAtTime(250, at); bp.frequency.exponentialRampToValueAtTime(3200, at + .7);
+  g.gain.value = vol; src.connect(bp).connect(g).connect(chimeBus); src.start(at);
+}
+function stab(freqs, at, vol) {
+  const ctx = audioCtx;
+  freqs.forEach(f => {
+    const o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = "sawtooth"; o.frequency.value = f; lp.type = "lowpass"; lp.frequency.value = 2400;
+    g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + .01); g.gain.exponentialRampToValueAtTime(.0001, at + .38);
+    o.connect(lp).connect(g).connect(chimeBus); o.start(at); o.stop(at + .42);
+  });
+}
+function superSound(dir) {
+  try {
+    audioSetup();
+    const t0 = audioCtx.currentTime + .03;
+    const notes = dir === "up" ? [523.25, 659.25, 783.99, 1046.5, 1318.5] : [1318.5, 1046.5, 783.99, 659.25, 523.25];
+    [0, 2.3].forEach(o => {
+      const t = t0 + o;
+      fireWhoosh(t, .8);
+      stab([196, 293.66, 392], t + .25, .12); stab([196, 293.66, 392], t + .55, .12); stab([233.08, 349.23, 466.16], t + .85, .14);
+      notes.forEach((f, k) => bell(f, t + 1.05 + k * .08, .5, 1.3));
+      bell(2093, t + 1.5, .28, 1.5);
+    });
+  } catch (e) {}
+}
+function superAlert(r) {
+  superSound(r.signal);
+  try {
+    if (!("speechSynthesis" in window)) return;
+    const say = new SpeechSynthesisUtterance(`Super signal! ${pairName(r.pair).replace(/(...)(...)/, "$1 $2")}, ${r.signal === "up" ? "UP" : "DOWN"}`);
+    say.lang = "en-US"; say.rate = 1; say.volume = 1;
+    setTimeout(() => speechSynthesis.speak(say), 4600);
+  } catch (e) {}
+}
+let titleTimer = null;
+const baseTitle = document.title;
+function flashTitle() {
+  clearInterval(titleTimer);
+  let n = 0;
+  titleTimer = setInterval(() => {
+    document.title = n++ % 2 ? baseTitle : "🔥 সুপার সিগন্যাল!";
+    if (n > 24) { clearInterval(titleTimer); document.title = baseTitle; }
+  }, 700);
+}
+function unlockSound() {
+  try { audioSetup(); } catch (e) {}
+  try { if ("speechSynthesis" in window) speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(" "), { volume: 0 })); } catch (e) {}
+  $("snd-unlock").hidden = true;
+  ["pointerdown", "keydown", "touchend"].forEach(ev => removeEventListener(ev, unlockSound, true));
+}
+["pointerdown", "keydown", "touchend"].forEach(ev => addEventListener(ev, unlockSound, true));
+
 /* ---------- ticker tape: built once, then updated in place ---------- */
 let tapeKey = "";
 function updateTape(pairs) {
@@ -901,9 +1119,13 @@ function cardHtml(r, i, data, anim) {
   }).join("");
   const agree = ck.agree ? `<b>${BN(ck.agree)}/৫</b> বড় টাইমফ্রেম + ১ মিনিট ${up ? "আপ 🐂" : "ডাউন 🐻"}` : "টাইমফ্রেম";
   const chart = (data.candles || {})[r.pair] ? candleSvg(data.candles[r.pair], r) : sparkArea(r.spark, r.signal, i);
+  const sup = !!(L ? L.super : ck.super), fired = ck.logics || (r.kind === "mtf" ? ["mtf"] : []);
+  const logics = LOGICS.map(([k, name, tip]) => `<span class="lg ${k === "mtf" ? "me" : ""} ${fired.includes(k) ? "on" : ""}" title="${tip}">${name}</span>`).join("");
+  const ribbon = sup ? `<span class="tc-ribbon sup">🔥 সুপার সিগন্যাল · ৩টা লজিক একসাথে 🔥</span>`
+    : r.rank === 1 ? `<span class="tc-ribbon">🔥 #১ সেরা সিগন্যাল</span>` : "";
   return `
-  <div class="card tc ${r.signal} ${r.stars >= 5 ? "hot" : ""} ${openPairs.has(r.pair) ? "open" : ""} ${anim}" style="--i:${i}">
-    <span class="spot"></span>${r.rank === 1 ? `<span class="tc-ribbon">🔥 #১ সেরা সিগন্যাল</span>` : ""}
+  <div class="card tc ${r.signal} ${r.stars >= 5 ? "hot" : ""} ${sup ? "super" : ""} ${openPairs.has(r.pair) ? "open" : ""} ${anim}" style="--i:${i}">
+    ${sup ? FIRE_HTML : ""}<span class="spot"></span>${ribbon}
     <div class="tc-head">
       <div class="flags">${flagsOf(r.pair)}</div>
       <div class="tc-title">
@@ -920,17 +1142,46 @@ function cardHtml(r, i, data, anim) {
       </div>
       <div class="tc-exp" title="মেয়াদ ১ মিনিট"><b>১</b><small>মিনিট</small></div>
     </div>
-    ${L ? `<div class="lockbar" data-entry="${L.entryTime}" data-sig="${L.signalAt}" data-r1="${L.r1}"></div>` : ""}
+    <div class="tc-logics"><span>🧠</span>${logics}</div>
+    ${L ? `<div class="lockbar" data-entry="${L.entryTime}" data-sig="${L.signalAt}" data-r1="${L.r1}" data-r2="${L.r2}" data-final="${L.final || ""}"
+      data-pair="${L.pair}" data-dir="${L.dir}" data-ep="${L.entryPrice ?? ""}" data-p1="${L.r1Price ?? ""}" data-p2="${L.r2Price ?? ""}" data-live="${r.price ?? ""}"></div>` : ""}
     <button class="more" data-pair="${r.pair}" aria-expanded="${openPairs.has(r.pair)}"><span>চার্ট ও টাইমফ্রেম</span><i>▾</i></button>
     <div class="details">
       <div class="tc-chart">${chart}</div>
-      <div class="tc-tfs-head">🧭 ${agree}</div>
+      <div class="tc-tfs-head">${ck.z != null ? `🎯 বলিঞ্জার ব্যান্ড থেকে <b>${BN(Math.abs(ck.z).toFixed(1))}σ</b> দূরে · RSI(3) <b>${BN(Math.round(ck.rsi3))}</b>` : `🧭 ${agree}`}</div>
       <div class="tc-tfs">${tfs}</div>
     </div>
     ${L ? `<div class="tc-mtg">🔁 লস হলে <b class="mono">${bdHM(L.entryTime + 60)}</b>-এ একই দিকে ${word} — ১ ধাপ MTG</div>` : ""}
   </div>`;
 }
 
+/* ---------- entry vs candle close: the exact prices behind every WIN / LOSS ---------- */
+const numOr = v => v === "" || v == null ? null : +v;
+const fmtExact = (pair, p) => p.toFixed(pair.slice(3, 6) === "JPY" ? 3 : 5);
+function pipsOf(pair, d) { return d / (pair.slice(3, 6) === "JPY" ? 0.01 : 0.0001); }
+function cmpLine(pair, dir, from, to) {
+  from = numOr(from); to = numOr(to);
+  if (from == null || to == null) return "";
+  const d = to - from, pip = pipsOf(pair, d), ok = d === 0 || (d > 0) === (dir === "up");   // equal = WIN (user)
+  return `<span class="cmp ${ok ? "w" : "l"}"><b class="mono">${fmtExact(pair, from)}</b> → <b class="mono">${fmtExact(pair, to)}</b>
+    <i class="mono">${d >= 0 ? "+" : "−"}${BN(Math.abs(pip).toFixed(1))} পিপ</i></span>`;
+}
+function liveCmp(D, from, label) {
+  const f = numOr(from), live = numOr(D.live);
+  if (f == null || live == null) return "";
+  const ok = live === f || (live > f) === (D.dir === "up");
+  return `<span class="cmp ${ok ? "w" : "l"}">${label} <b class="mono">${fmtExact(D.pair, f)}</b> · এখন <b class="mono">${fmtExact(D.pair, live)}</b>
+    <i>${ok ? "✅ WIN যাচ্ছে" : "⚠️ LOSS যাচ্ছে"}</i></span>`;
+}
+function resCmp(t) {
+  if (t.entryPrice == null) return "—";
+  const at = s => s ? new Date(s * 1000).toLocaleTimeString("en-US", { timeZone: "Asia/Dhaka", hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true }) : "";
+  const tip = `এন্ট্রি দাম: ${at(t.entryAt) || bdHM(t.entryTime)} · ক্লোজ দাম: ${at(t.r1At) || bdHM(t.entryTime + 60)}`;
+  let h = `<span title="${tip}"><small class="tt2">${bdHM(t.entryTime)} → ${bdHM(t.entryTime + 60)}</small>${cmpLine(t.pair, t.dir, t.entryPrice, t.r1Price)}</span>`;
+  if (String(t.final).startsWith("mtg") && t.r1Price != null)
+    h += `<span><small class="tt2">MTG ${bdHM(t.entryTime + 60)} → ${bdHM(t.entryTime + 120)}</small>${cmpLine(t.pair, t.dir, t.r1Price, t.r2Price)}</span>`;
+  return h;
+}
 /* ---------- signal results (live record from the server) ---------- */
 const RES_LABEL = { win: "WIN", loss: "LOSS", draw: "ড্র", void: "বাতিল", pending: "চলছে…",
   mtgWin: "MTG WIN", mtgLoss: "MTG LOSS", mtgDraw: "MTG ড্র", mtgPending: "MTG পেন্ডিং" };
@@ -957,19 +1208,22 @@ const RES_SHOW = 10;   // only the last 10 signals are shown
 function renderResults(data) {
   const R = data.results;
   if (!R) return;
-  const list = R.recent.filter(t => t.final && t.final !== "pending" && t.final !== "void").slice(0, RES_SHOW);   // last 10 with a result
+  // user (2026-12-22): show a draw as WIN and an MTG draw as MTG WIN
+  const asWin = f => f === "draw" ? "win" : f === "mtgDraw" ? "mtgWin" : f;
+  const list = R.recent.filter(t => t.final && t.final !== "pending" && t.final !== "void").slice(0, RES_SHOW)   // last 10 with a result
+    .map(t => ({ ...t, final: asWin(t.final) }));
   const count = { win: 0, mtgWin: 0, mtgLoss: 0, draw: 0, mtgDraw: 0, mtgPending: 0, ...list.reduce((a, t) => (a[t.final] = (a[t.final] || 0) + 1, a), {}) };
   $("res-sum").innerHTML = resTile("১ মিনিট + ১ ধাপ MTG · শেষ ১০টা", count, data.payout);
   const rows = list;
   const badge = res => `<span class="badge ${RES_CLASS[res] || res}">${RES_LABEL[res] || res}</span>`;
   $("res-list").innerHTML = list.length
-    ? `<div class="rrow head"><span>সময়</span><span>পেয়ার</span><span>দিক</span><span>স্টার</span><span>এন্ট্রি দাম</span><span>রেজাল্ট (MTG সহ)</span></div>` +
+    ? `<div class="rrow head"><span>সময়</span><span>পেয়ার</span><span>দিক</span><span>স্টার</span><span>এন্ট্রি দাম → ক্যান্ডেল ক্লোজ</span><span>রেজাল্ট (MTG সহ)</span></div>` +
       rows.map(t => `<div class="rrow">
         <span class="tm">${bdHM(t.entryTime)}</span>
-        <span class="pr"><span class="mf">${flagsOf(t.pair)}</span>${pairHtml(t.pair)}</span>
+        <span class="pr">${t.super ? `<span class="sup" title="সুপার সিগন্যাল">🔥</span>` : ""}<span class="mf">${flagsOf(t.pair)}</span>${pairHtml(t.pair)}</span>
         <span class="dr ${t.dir}">${t.dir === "up" ? "▲ UP" : "▼ DOWN"}</span>
-        <span class="st">${"★".repeat(t.stars)}</span>
-        <span class="ep">${t.entryPrice == null ? "—" : fmtPrice(t.pair, t.entryPrice)}</span>
+        <span class="st" title="${LOGIC_NAME[t.kind] || ""}">${"★".repeat(t.stars)}</span>
+        <span class="ep">${resCmp(t)}</span>
         <span class="c1">${badge(t.final)}</span>
       </div>`).join("")
     : `<div class="res-empty">এখনো কোনো রেজাল্ট নেই। নতুন ৪★/৫★ সিগন্যাল এলেই এখানে রেকর্ড হবে — পরের ক্যান্ডেল বন্ধ হলে WIN/LOSS দেখাবে।</div>`;
@@ -1098,31 +1352,66 @@ function buildWordmark(text) {
       let len = 1;
       while (r + len < 7 && col.on[r + len]) len++;
       const x = ci * U + U * .16, w = U * .68, y = TOP + r * U + 1, h = len * U - 2, cx = x + w / 2;
-      const red = rnd() < (col.word ? .18 : .28);
+      const red = rnd() < (col.word ? .1 : .14);
       const fill = col.word ? (red ? "#ff4d6d" : "url(#wmGold)") : (red ? "#ff4d6d" : "url(#wmGreen)");
       const d = `animation-delay:${(ci * 14 + rnd() * 80).toFixed(0)}ms`;
-      wicks += `<line class="wm-c" style="${d}" x1="${cx}" x2="${cx}" y1="${y - 3.5}" y2="${y + h + 3.5}" stroke="${red ? "#ff4d6d" : col.word ? "#ffc94d" : "#00e0a4"}" stroke-width="1.4" opacity=".75"/>`;
-      bodies += `<rect class="wm-c" style="${d}" x="${x}" y="${y}" width="${w}" height="${h}" rx="1.6" fill="${fill}"/>`;
+      const wc = red ? "var(--down,#ff4d6d)" : col.word ? "var(--wm4,#ffc94d)" : "var(--wm2,#00e0a4)";
+      wicks += `<line class="wm-c" style="${d};stroke:${wc}" x1="${cx}" x2="${cx}" y1="${y - 3.5}" y2="${y + h + 3.5}" stroke-width="1.4" opacity=".75"/>`;
+      bodies += `<rect class="wm-c wm-b" style="${d}${red ? ";fill:var(--down,#ff4d6d)" : ""}" x="${x}" y="${y}" width="${w}" height="${h}" rx="1.6" fill="${fill}"/>`;
       clip += `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`;
       n++;
     }
   });
   const W = cols.length * U + 18, H = TOP * 2 + 7 * U;
   const lx = cols.length * U + 6;   // the running candle after the name
-  const live = `<line x1="${lx + 3.5}" x2="${lx + 3.5}" y1="${TOP + 10}" y2="${TOP + 7 * U + 3}" stroke="#00e0a4" stroke-width="1.4" opacity=".6"/>` +
-    `<rect class="wm-live" x="${lx}" y="${TOP + 22}" width="7" height="${7 * U - 22}" rx="1.6" fill="#00e0a4"/>`;
+  const live = `<line x1="${lx + 3.5}" x2="${lx + 3.5}" y1="${TOP + 10}" y2="${TOP + 7 * U + 3}" style="stroke:var(--up,#00e0a4)" stroke-width="1.4" opacity=".6"/>` +
+    `<rect class="wm-live" x="${lx}" y="${TOP + 22}" width="7" height="${7 * U - 22}" rx="1.6" style="fill:var(--up,#00e0a4)"/>`;
+  // a rising market line through the name: zig-zag from bottom left to the live candle's top
+  const pts = [], steps = Math.max(6, Math.round(cols.length / 7));
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, zig = i % 2 ? -1 : 1;
+    const y = TOP + 7 * U - 6 - t * (7 * U - 20) + (i && i < steps ? zig * (4 + rnd() * 4) : 0);
+    pts.push([t * (lx + 3.5), Math.max(TOP - 2, Math.min(TOP + 7 * U + 2, y))]);
+  }
+  let path = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], mx = (x0 + x1) / 2;
+    path += ` C${mx.toFixed(1)},${y0.toFixed(1)} ${mx.toFixed(1)},${y1.toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`;
+  }
+  const [ex, ey] = pts[pts.length - 1], base = TOP + 7 * U + 4;
+  const grid = [0, 1, 2, 3].map(k => `<line x1="0" x2="${lx + 12}" y1="${TOP + k * 7 * U / 3}" y2="${TOP + k * 7 * U / 3}"/>`).join("");
+  const chart = `<g class="wm-grid">${grid}</g>` +
+    `<path class="wm-area" d="${path} L${ex.toFixed(1)},${base} L0,${base} Z" fill="url(#wmArea)"/>` +
+    `<path class="wm-trend" pathLength="1" d="${path}"/>`;
+  const flow = `<path class="wm-flow" pathLength="1" d="${path}"/>` +
+    `<circle class="wm-ripple" cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="3" fill="none" style="stroke:var(--wm1,#7dffd8)" stroke-width="1.2"/>` +
+    `<circle class="wm-dot" cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="3.4" style="fill:var(--wm1,#7dffd8)"/>`;
   $("wordmark").innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="--wm-w:${W + 40}px">
     <defs>
-      <linearGradient id="wmGreen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dffd8"/><stop offset="1" stop-color="#00b386"/></linearGradient>
-      <linearGradient id="wmGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1b8"/><stop offset=".5" stop-color="#ffc94d"/><stop offset="1" stop-color="#e09b1a"/></linearGradient>
+      <linearGradient id="wmGreen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--wm1,#7dffd8)"/><stop offset="1" style="stop-color:var(--wm2,#00b386)"/></linearGradient>
+      <linearGradient id="wmGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--wm3,#fff1b8)"/><stop offset=".5" style="stop-color:var(--wm4,#ffc94d)"/><stop offset="1" style="stop-color:var(--wm5,#e09b1a)"/></linearGradient>
       <linearGradient id="wmShine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <linearGradient id="wmTrend" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:var(--wm2,#00b386);stop-opacity:.25"/><stop offset=".55" style="stop-color:var(--wm2,#00b386)"/><stop offset="1" style="stop-color:var(--wm1,#7dffd8)"/></linearGradient>
+      <linearGradient id="wmArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--wm2,#00b386);stop-opacity:.22"/><stop offset="1" style="stop-color:var(--wm2,#00b386);stop-opacity:0"/></linearGradient>
       <clipPath id="wmClip">${clip}</clipPath>
     </defs>
-    ${wicks}${bodies}
+    ${chart}${wicks}${bodies}
     <g clip-path="url(#wmClip)"><g transform="skewX(-20)"><rect class="wm-sheen" x="0" y="0" width="90" height="${H}" fill="url(#wmShine)"/></g></g>
-    ${live}</svg>`;
+    ${live}${flow}</svg>`;
 }
 buildWordmark("TRADER SADNAN");
+$("logo-box").addEventListener("click", () => {
+  const b = $("logo-box"); b.classList.remove("clash"); void b.offsetWidth; b.classList.add("clash");
+  setTimeout(() => b.classList.remove("clash"), 600);
+  buildWordmark("TRADER SADNAN");
+});
+/* live ticks: a random candle of the name flashes now and then, like a price update */
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setInterval(() => {
+  const b = document.querySelectorAll("#wordmark .wm-b");
+  if (!b.length || document.hidden) return;
+  const el = b[Math.floor(Math.random() * b.length)];
+  el.classList.add("tick"); setTimeout(() => el.classList.remove("tick"), 260);
+}, 700);
 showScanner("লাইভ ডেটা আনা হচ্ছে…");
 
 /* Quotex OTC feed state, next to the heading (hidden when OTC is not set up) */
@@ -1159,7 +1448,7 @@ function render(data) {
   } else {
     showScanner(allStale && !data.pairs.some(r => r.market === "otc" && !r.stale)
       ? "মার্কেট এখন বন্ধ — সোমবার আবার স্ক্যান শুরু হবে।"
-      : "প্রতি মিনিটের শেষ ১০ সেকেন্ডে পরের মিনিটের সিগন্যাল আসবে।<br>৩টা টাইমফ্রেম + ১ মিনিট মিললেই দেখাবে।");
+      : "প্রতি মিনিটের শেষ ১০ সেকেন্ডে পরের মিনিটের সিগন্যাল আসবে।<br>আপনার লজিক + ৩টা বলিঞ্জার লজিক স্ক্যান হচ্ছে — ৩টা বলিঞ্জার একসাথে মিললে 🔥 সুপার সিগন্যাল।");
   }
   tickLocks();
 
@@ -1172,9 +1461,11 @@ function render(data) {
 
   const newTop = shown.filter(r => fresh.has(r.lock.id));
   shown.forEach(r => seenLocks.add(r.lock.id));
-  const loud = newTop[0];
-  if (soundOn && loud) beep(loud.signal, loud.stars);
+  const loud = newTop[0], hotOne = newTop.find(r => r.lock.super);
+  if (hotOne) { superAlert(hotOne); flashTitle(); }          // SUPER: the sound always plays (user: must)
+  else if (soundOn && loud) beep(loud.signal, loud.stars);
   if (notifyOn) newTop.slice(0, 3).forEach(notifySignal);
+  else newTop.filter(r => r.lock.super).forEach(notifySignal);   // SUPER: notify whenever permission is there
   lastSignals = Object.fromEntries(data.pairs.map(r => [r.pair, signalKey(r)]));
   firstLoad = false;
 }
@@ -1254,14 +1545,16 @@ async function getSW() {
   return (swReg = await navigator.serviceWorker.ready);
 }
 function notifySignal(r) {
-  const up = r.signal === "up";
-  const kind = r.kind === "mtf" ? "মাল্টি-টাইমফ্রেম ট্রেন্ড" : r.kind === "fade" ? (CONTEXT_LABEL[(r.checks || {}).context] || "স্ন্যাপ-ব্যাক")
-    : r.kind === "trend" ? "ট্রেন্ড ফলো" : KIND_LABEL[r.kind] || "";
+  if (!canNotify() || Notification.permission !== "granted") return;
+  const up = r.signal === "up", sup = !!(r.lock && r.lock.super);
+  const kind = LOGIC_NAME[r.kind] || (r.kind === "fade" ? (CONTEXT_LABEL[(r.checks || {}).context] || "স্ন্যাপ-ব্যাক")
+    : r.kind === "trend" ? "ট্রেন্ড ফলো" : KIND_LABEL[r.kind] || "");
   const msg = {
     type: "signal",
-    title: `${up ? "▲" : "▼"} ${pairName(r.pair)} ${up ? "UP" : "DOWN"} · ${BN(r.stars)}★`,
+    title: `${sup ? "🔥 সুপার সিগন্যাল · " : ""}${up ? "▲" : "▼"} ${pairName(r.pair)} ${up ? "UP" : "DOWN"} · ${BN(r.stars)}★`,
     body: `পরের ১ মিনিট · ${kind} · দাম ${fmtPrice(r.pair, r.price)}`,
     tag: r.pair, url: "/",
+    requireInteraction: sup, vibrate: sup ? [400, 120, 400, 120, 700] : [140, 70, 140],
   };
   getSW().then(reg => reg.active ? reg.active.postMessage(msg) : reg.showNotification(msg.title, msg)).catch(() => {});
 }
@@ -1303,11 +1596,11 @@ $("refresh-btn").onclick = () => {
 requestAnimationFrame(frame);
 load();
 // faster refresh while a signal card is on screen, so the running candle moves
-(function poll() { setTimeout(() => { load(); poll(); }, lastData && (lastData.locked || []).length ? 4000 : REFRESH_MS); })();
+(function poll() { setTimeout(() => { load(); poll(); }, lastData && (lastData.locked || []).length ? 2000 : REFRESH_MS); })();
 // extra loads right after the lock (second 50/54) and right after the minute turns (results)
 (function timedLoads() {
   const sec = (Date.now() / 1000 + clockSkew) % 60;
-  const marks = [51.5, 55.5, 3, 7, 11, 16, 22];
+  const marks = [51.5, 55.5, 1.5, 3, 5, 9, 16, 22];
   const wait = Math.min(...marks.map(m => { const w = ((m - sec) % 60 + 60) % 60; return w < 0.5 ? w + 60 : w; }));
   setTimeout(() => { load(); timedLoads(); }, wait * 1000);
 })();
@@ -1315,26 +1608,37 @@ load();
 function tickLocks() {
   const now = Date.now() / 1000 + clockSkew;
   document.querySelectorAll("[data-entry]").forEach(el => {
-    const e = +el.dataset.entry, card = el.closest(".card"), sig = +el.dataset.sig || e - 10;
+    const e = +el.dataset.entry, card = el.closest(".card"), sig = +el.dataset.sig || e - 10, D = el.dataset;
     const fill = v => el.style.setProperty("--p", Math.max(0, Math.min(1, v)).toFixed(3));
     fill(now < e ? (now - sig) / ((e - sig) || 1) : now < e + 60 ? (now - e) / 60 : (now - e - 60) / 60);
     if (now < e) {
       el.innerHTML = `⏳ এন্ট্রি <b class="mono">${bdHM(e)}</b> — <b class="mono">${BN(Math.ceil(e - now))}</b> সেকেন্ড পরে`;
       el.className = "lockbar wait";
     } else if (now < e + 60) {
-      el.innerHTML = `🟢 ট্রেড চলছে — <b class="mono">${BN(Math.ceil(e + 60 - now))}</b> সেকেন্ড বাকি`;
+      el.innerHTML = `🟢 ট্রেড চলছে — <b class="mono">${BN(Math.ceil(e + 60 - now))}</b> সেকেন্ড বাকি${liveCmp(D, D.ep, "এন্ট্রি")}`;
       el.className = "lockbar run";
-    } else if (now < e + 120 && el.dataset.r1 === "loss") {
-      el.innerHTML = `🔁 <b>MTG ট্রেড চলছে</b> · <b class="mono">${BN(Math.ceil(e + 120 - now))}</b> সেকেন্ড বাকি`;
+    } else if (D.r1 === "pending") {
+      el.innerHTML = `⌛ ক্যান্ডেল বন্ধ হয়েছে — এন্ট্রির সাথে মেলানো হচ্ছে… <small>লস হলে এখনই MTG</small>`;
+      el.className = "lockbar check";
+    } else if (D.r1 === "win" || D.r1 === "draw") {
+      el.innerHTML = `✅ <b>WIN</b> — ক্যান্ডেল ক্লোজ ${bdHM(e + 60)}${cmpLine(D.pair, D.dir, D.ep, D.p1)}`;
+      el.className = "lockbar done res-w";
+    } else if (D.r1 === "loss" && now < e + 120) {
+      el.innerHTML = `🔁 <b>MTG ট্রেড চলছে</b> · <b class="mono">${BN(Math.ceil(e + 120 - now))}</b> সেকেন্ড বাকি${liveCmp(D, D.p1, "MTG এন্ট্রি")}`;
       el.className = "lockbar mtg";
       card && card.classList.add("in-mtg");
-    } else if (now < e + 120 && el.dataset.r1 === "pending") {
-      el.innerHTML = `⌛ রেজাল্ট দেখা হচ্ছে… <small>লস হলে এখনই MTG</small>`;
+    } else if (D.r1 === "loss" && D.r2 === "pending") {
+      el.innerHTML = `⌛ MTG ক্যান্ডেল বন্ধ হয়েছে — মেলানো হচ্ছে…`;
       el.className = "lockbar check";
+    } else if (D.final === "mtgWin" || D.final === "mtgDraw") {
+      el.innerHTML = `✅ <b>MTG WIN</b> — ক্যান্ডেল ক্লোজ ${bdHM(e + 120)}${cmpLine(D.pair, D.dir, D.p1, D.p2)}`;
+      el.className = "lockbar done res-w";
+    } else if (D.final === "mtgLoss") {
+      el.innerHTML = `❌ <b>MTG LOSS</b> — ক্যান্ডেল ক্লোজ ${bdHM(e + 120)}${cmpLine(D.pair, D.dir, D.p1, D.p2)}`;
+      el.className = "lockbar done res-l";
     } else {
       el.innerHTML = "✔ শেষ — রেজাল্ট নিচে দেখুন";
       el.className = "lockbar done";
-      if (card && !card.classList.contains("gone")) { card.classList.add("gone"); setTimeout(load, 1500); }
     }
   });
 }

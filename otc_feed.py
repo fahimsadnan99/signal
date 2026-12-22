@@ -45,6 +45,7 @@ ONE_MIN_MARKS = (1.0, 40.0)   # seconds of the minute: results right after the c
 BIG_TF_WINDOW = (5, 35)       # bigger timeframes are fetched only in this part of the minute
 PAUSE = 0.35                  # seconds between two requests
 ASSET_CHECK_EVERY = 1800
+REAL_CHECK_EVERY = 300        # live (non-OTC) Quotex markets open and close during the day: check every 5 min
 LIVE_TTL = 15                 # a live tick older than this is not used
 
 _lock = threading.Lock()
@@ -52,6 +53,8 @@ _rows = {}        # pair_id -> {tf: {bucket_start: [o, h, l, c]}}
 _fetched = {}     # pair_id -> {tf: fetched_at}
 _live = {}        # pair_id -> (time, price)
 _open = []        # pair ids found open on Quotex
+_real_watch = []  # real-market pairs (no _otc) to check on Quotex (set by server.py)
+_real_open = {}   # pair -> (checked_at, is_open) for Quotex's LIVE market of that pair
 _status = {"enabled": bool(EMAIL and PASSWORD), "state": "off", "error": None, "since": None}
 _thread = None
 
@@ -77,6 +80,21 @@ def start():
 def status():
     with _lock:
         return dict(_status, pairs=len(_open))
+
+
+def watch_real(pairs):
+    """Pairs whose LIVE (non-OTC) Quotex market should be checked while logged in."""
+    _real_watch[:] = list(pairs)
+
+
+def real_open(pair):
+    """True / False = Quotex's LIVE market of this pair is open / closed (OTC only); None = unknown
+    (not logged in, or not checked in the last 15 minutes)."""
+    with _lock:
+        got = _real_open.get(pair)
+    if not got or time.time() - got[0] > 900:
+        return None
+    return got[1]
 
 
 def pairs():
@@ -228,6 +246,17 @@ class _Feed:
             _open[:] = found
         return found
 
+    async def check_real(self):
+        for p in list(_real_watch):
+            try:
+                info, (_, _, is_open) = await self.c.check_asset_open(p)
+            except Exception:
+                continue
+            if info is not None:
+                with _lock:
+                    _real_open[p] = (time.time(), bool(is_open))
+            await asyncio.sleep(PAUSE)
+
 
 async def _session():
     from pyquotex.stable_api import Quotex   # imported here: the server runs without it when OTC is off
@@ -239,6 +268,8 @@ async def _session():
         if not ok:
             raise RuntimeError(f"login failed: {reason}")
         feed = _Feed(client)
+        await feed.check_real()
+        last_real = time.time()
         found = await feed.check_assets()
         if not found:
             raise RuntimeError("no open OTC pair found")
@@ -279,6 +310,9 @@ async def _session():
                         with _lock:
                             _fetched.setdefault(p, {})[tf] = time.time()
                     await asyncio.sleep(PAUSE)
+                elif now - last_real > REAL_CHECK_EVERY:
+                    await feed.check_real()
+                    last_real = time.time()
                 elif now - last_check > ASSET_CHECK_EVERY:
                     await feed.check_assets()
                     last_check = time.time()

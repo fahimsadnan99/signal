@@ -49,3 +49,5 @@ $env:QUOTEX_EMAIL="you@example.com"; $env:QUOTEX_PASSWORD="your-password"; pytho
 ```
 
 Optional: `OTC_PAIRS=EURUSD,GBPUSD,USDJPY` picks the OTC pairs (default: 10 majors).
+
+Signals are given only on pairs whose **live** Quotex market is open (no OTC), at most 2 a minute. Without a Quotex login the list `QUOTEX_LIVE_PAIRS` decides (default: majors and crosses without NZD); with the login, Quotex itself is asked every 5 minutes.

@@ -12,8 +12,8 @@ function show(n) {
     badge: "favicon.png",
     tag: n.tag || "signal",
     renotify: true,
-    requireInteraction: false,
-    vibrate: [140, 70, 140],
+    requireInteraction: !!n.requireInteraction,   // SUPER signals stay until tapped
+    vibrate: n.vibrate || [140, 70, 140],
     data: { url: n.url || "/" },
   });
 }
