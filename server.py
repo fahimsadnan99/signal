@@ -1265,7 +1265,25 @@ def build_api():
     data["lockFrom"] = LOCK_FROM
     data["hours"] = signal_hours(data["serverTime"])
     data["news"] = ff_calendar.news(data["serverTime"])   # red news: the page warns 20 min before to 20 min after
-    return json.dumps(data, separators=(",", ":")).encode()
+    return json.dumps(_public(data), separators=(",", ":")).encode()
+
+
+# user (2026-12-22): visitors must not see which indicator the logics use. Only the names sent to
+# the page change here; the logics, the saved trades and the results stay exactly the same.
+PUBLIC_NAME = {"bb1": "l2", "bb2": "l3", "bb3": "l4"}
+PRIVATE_KEYS = {"z", "rsi3", "stretch"}
+
+
+def _public(x, key=None):
+    if isinstance(x, dict):
+        return {PUBLIC_NAME.get(k, k): _public(v, k) for k, v in x.items() if k not in PRIVATE_KEYS}
+    if isinstance(x, list):
+        return [_public(v, key) for v in x]
+    if isinstance(x, str):
+        if key == "rule":
+            return "v" + x.rsplit("-", 1)[-1] if "bb" in x else x   # "mtf+bb-2" -> "v2"
+        return PUBLIC_NAME.get(x, x)
+    return x
 
 
 class Handler(SimpleHTTPRequestHandler):

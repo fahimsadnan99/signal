@@ -130,6 +130,27 @@
 
   .hud { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; }
   .panel { background: var(--glass); border: 1px solid var(--line); border-radius: 18px; backdrop-filter: blur(16px); }
+  /* ---------- social links at the bottom (user, 2026-12-22) ---------- */
+  .social { margin-top: 18px; padding: 20px 20px 16px; text-align: center; }
+  .social h2 { font-size: 18px; margin: 0; display: flex; justify-content: center; align-items: center; gap: 8px; text-align: center; }
+  .so-sub { font-size: 12.5px; color: var(--muted); margin: 4px 0 16px; }
+  .so-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .so-row > .so { min-width: 0; }
+  .so { --c: 255, 77, 77; display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-radius: 16px; text-align: left; color: var(--text);
+    text-decoration: none; background: linear-gradient(135deg, rgba(var(--c), .14), rgba(var(--c), .04)); border: 1px solid rgba(var(--c), .35);
+    transition: transform .2s, box-shadow .2s, border-color .2s; }
+  .so:hover { transform: translateY(-3px); border-color: rgba(var(--c), .8); box-shadow: 0 10px 28px rgba(var(--c), .25); }
+  .so.tg { --c: 60, 200, 255; }
+  .so-ic { flex: none; width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; background: rgb(var(--c));
+    box-shadow: 0 0 16px rgba(var(--c), .55); }
+  .so-ic svg { width: 24px; height: 24px; fill: #fff; }
+  .so-tx { min-width: 0; flex: 1; }
+  .so-tx b { display: block; font-size: 14.5px; }
+  .so-tx small { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .so-go { flex: none; font: 700 11px "Space Grotesk", sans-serif; letter-spacing: .5px; padding: 5px 10px; border-radius: 999px;
+    color: #fff; background: rgba(var(--c), .85); }
+  .copy { margin: 16px 0 4px; font-size: 11.5px; color: var(--dim); }
+  @media (max-width: 760px) { .so-row { grid-template-columns: minmax(0, 1fr); gap: 9px; } .so-go { padding: 5px 8px; font-size: 10.5px; } .so-tx small { white-space: normal; } .social { padding: 16px 12px 12px; } }
   .ring-box { display: flex; align-items: center; gap: 12px; padding: 7px 16px 7px 7px; }
   .ring { width: 58px; height: 58px; position: relative; }
   .ring svg { transform: rotate(-90deg); }
@@ -418,6 +439,27 @@
   .tile .nums b { font: 700 18px "Space Grotesk", sans-serif; margin-right: 3px; }
   .tile .w b { color: var(--up); } .tile .l b { color: var(--down); } .tile .d b { color: var(--muted); }
   .tile .be { font-size: 11px; color: var(--dim); margin-top: 3px; }
+  /* last 20 results as a strip of bars (oldest left, newest right) */
+  .res-strip { margin-left: auto; text-align: right; }
+  .rs-lbl { font-size: 11px; color: var(--dim); }
+  .rs-dots { display: flex; gap: 4px; justify-content: flex-end; margin-top: 7px; }
+  .rs-dots i { width: 10px; height: 24px; border-radius: 4px; background: var(--up); opacity: .9;
+    animation: rsIn .45s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--k) * 35ms); }
+  .rs-dots i.mtgWin { background: color-mix(in srgb, var(--up) 45%, transparent); box-shadow: inset 0 -9px 0 var(--up); }
+  .rs-dots i.mtgLoss { background: var(--down); }
+  .rs-dots i:last-child { box-shadow: 0 0 10px currentColor; color: var(--up); outline: 1px solid rgba(255, 255, 255, .5); outline-offset: 2px; }
+  .rs-dots i.mtgLoss:last-child { color: var(--down); }
+  .rs-key { display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px; font-size: 10.5px; color: var(--dim); }
+  .rs-key span::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 4px; background: var(--up); }
+  .rs-key .k2::before { background: color-mix(in srgb, var(--up) 45%, transparent); box-shadow: inset 0 -3px 0 var(--up); }
+  .rs-key .k3::before { background: var(--down); }
+  @keyframes rsIn { from { transform: scaleY(.1); opacity: 0; } }
+  @media (max-width: 640px) {
+    .tile { flex-wrap: wrap; }
+    .res-strip { margin-left: 0; width: 100%; text-align: left; }
+    .rs-dots { justify-content: flex-start; } .rs-dots i { flex: 1; max-width: 12px; height: 20px; }
+    .rs-key { justify-content: flex-start; }
+  }
   .res-list { display: flex; flex-direction: column; gap: 6px; }
   .rrow { display: grid; grid-template-columns: 90px 1.4fr 84px 70px 1fr 120px; align-items: center; gap: 10px;
     padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, .025); border: 1px solid var(--line); font-size: 13px; }
@@ -512,11 +554,16 @@
     .dir { font-size: 21px; margin-top: 0; letter-spacing: 1px; }
     .expiry span { font-size: 10.5px; padding: 1px 7px; border-radius: 7px; }
 
-    .more { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; cursor: pointer;
-      font-size: 11.5px; color: var(--muted); background: none; border: 0; border-top: 1px dashed var(--line); border-radius: 0; padding: 5px 4px 0; }
-    .more i { font-style: normal; transition: transform .25s; }
+    .more { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; cursor: pointer;
+      font-size: 12.5px; color: var(--muted); background: none; border: 0; border-top: 1px dashed var(--line); border-radius: 0; padding: 7px 4px 0; }
+    /* user: a big round arrow so people see it opens */
+    .more i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-style: normal; color: var(--up);
+      background: rgba(0, 224, 164, .12); border: 1px solid rgba(0, 224, 164, .5); box-shadow: 0 0 12px rgba(0, 224, 164, .3);
+      transition: transform .25s; animation: moreNudge 1.6s ease-in-out infinite; }
+    .more i svg { width: 15px; height: 15px; }
     .card.open .more { color: var(--text); }
-    .card.open .more i { transform: rotate(180deg); }
+    .card.open .more i { transform: rotate(180deg); animation: none; }
+    @keyframes moreNudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
     .details { display: none; margin-top: 10px; }
     .card.open .details { display: flex; animation: drop .3s cubic-bezier(.2, .8, .2, 1); }
     @keyframes drop { from { opacity: 0; transform: translateY(-6px); } }
@@ -739,6 +786,23 @@
   }
 
   /* ================= signal ticket card ================= */
+  /* result effects over a card: fireworks on WIN, a soft red flash on LOSS (user, 2026-12-22) */
+  .fx-layer { position: absolute; z-index: 60; pointer-events: none; border-radius: 20px; }
+  .fx-layer.win { animation: fxGlow 1.8s ease-out forwards; }
+  .fx-layer.win i { position: absolute; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--c);
+    box-shadow: 0 0 8px var(--c), 0 0 2px #fff; opacity: 0; animation: fxSpark 1.15s cubic-bezier(.15, .7, .3, 1) forwards; animation-delay: var(--dl); }
+  .fx-layer.win b { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; opacity: 0;
+    background: radial-gradient(circle, #fff, var(--c) 45%, transparent 70%); animation: fxCore .5s ease-out forwards; animation-delay: var(--dl); }
+  .fx-layer.loss { background: radial-gradient(ellipse at center, rgba(255, 77, 109, .28), rgba(255, 77, 109, .08) 60%, transparent 80%);
+    box-shadow: inset 0 0 0 2px rgba(255, 77, 109, .85), 0 0 34px rgba(255, 77, 109, .55); opacity: 0; animation: fxLoss 1.5s ease-in-out forwards; }
+  @keyframes fxSpark { 0% { opacity: 1; transform: translate(0, 0) scale(1.2); } 70% { opacity: 1; }
+    100% { opacity: 0; transform: translate(var(--dx), calc(var(--dy) + 26px)) scale(.4); } }
+  @keyframes fxCore { 0% { opacity: 1; transform: scale(.3); } 100% { opacity: 0; transform: scale(3.2); } }
+  @keyframes fxGlow { 0% { box-shadow: 0 0 0 0 rgba(0, 224, 164, 0), inset 0 0 0 0 rgba(0, 224, 164, 0); }
+    20% { box-shadow: 0 0 40px 4px rgba(0, 224, 164, .55), inset 0 0 0 2px rgba(0, 224, 164, .9); }
+    100% { box-shadow: 0 0 0 0 rgba(0, 224, 164, 0), inset 0 0 0 0 rgba(0, 224, 164, 0); } }
+  @keyframes fxLoss { 0% { opacity: 0; } 18% { opacity: 1; } 38% { opacity: .35; } 56% { opacity: .9; } 100% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .fx-layer { display: none; } }
   .card.tc { padding: 16px 16px 12px; border-radius: 20px;
     background: linear-gradient(165deg, rgba(24, 32, 54, .93), rgba(10, 15, 27, .95)); }
   .card.tc::after { opacity: .5; }
@@ -820,14 +884,12 @@
     .rrow .c1 { grid-row: auto; justify-self: end; }
     .rrow .dr { justify-self: end; }
   }
-  /* ================= logic chips (user rule + 3 Bollinger logics) ================= */
-  .tc-logics { display: flex; align-items: center; gap: 5px; margin: 0 0 9px; font-size: 10.5px; color: var(--dim); white-space: nowrap; overflow: hidden; }
-  .tc-logics > span:first-child { flex: none; margin-right: 1px; }
+  /* ================= logic chips ================= */
+  .tc-logics { display: flex; align-items: center; gap: 5px; margin: 9px 0 0; font-size: 10.5px; color: var(--dim); white-space: nowrap; overflow: hidden; }   /* user: under the entry countdown */
   .lg { flex: 1 1 0; min-width: 0; text-align: center; padding: 4px 4px 3px; border-radius: 8px; overflow: hidden; text-overflow: ellipsis;
     font: 700 10px "Hind Siliguri", sans-serif; color: var(--dim); background: rgba(255, 255, 255, .035); border: 1px dashed rgba(255, 255, 255, .08); }
   .lg.on { color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
   .lg.on::before { content: "✓ "; }
-  .lg.me { flex-grow: 1.7; }
 
   /* ================= SUPER signal: card on fire ================= */
   .card.tc.super { border-color: transparent;
@@ -879,7 +941,7 @@
   @keyframes unlockPulse { 50% { box-shadow: 0 0 22px rgba(255, 120, 20, .35); } }
   .rrow .sup { margin-right: 2px; }
   @media (max-width: 640px) {
-    .tc-logics { gap: 4px; margin-bottom: 7px; } .lg { font-size: 9.5px; padding: 3px 2px 2px; }
+    .tc-logics { gap: 4px; margin-top: 7px; } .lg { font-size: 9.5px; padding: 3px 2px 2px; }
     .flames { height: 40%; }
   }
   @media (prefers-reduced-motion: reduce) { .flames i, .embers i, .card.tc.super, .tc-ribbon.sup { animation: none !important; } }
@@ -974,6 +1036,20 @@
     </div>
     <div class="res-sum" id="res-sum"></div>
     <div class="res-list" id="res-list"></div>
+  </section>
+
+  <section class="panel social" id="social">
+    <h2>🤝 আমার সাথে যুক্ত থাকুন</h2>
+    <div class="so-sub">ক্লাস, আপডেট আর যেকোনো প্রশ্নের জন্য নিচের যেকোনোটায় ক্লিক করুন</div>
+    <div class="so-row">
+      <a class="so" href="https://www.youtube.com/@TraderSadnan" target="_blank" rel="noopener">
+        <span class="so-ic"><svg viewBox="0 0 24 24"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg></span><span class="so-tx"><b>YouTube</b><small>Trader Sadnan · @TraderSadnan</small></span><span class="so-go">SUBSCRIBE</span></a>
+      <a class="so tg" href="https://t.me/TraderSadnan1" target="_blank" rel="noopener">
+        <span class="so-ic"><svg viewBox="0 0 24 24"><path d="M21.9 4.3 18.6 19.9c-.2 1.1-.9 1.4-1.8.9l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.2-8.3c.4-.4-.1-.6-.6-.2L6 13.5 1.1 12c-1.1-.3-1.1-1.1.2-1.6L20.5 3c.9-.3 1.7.2 1.4 1.3z"/></svg></span><span class="so-tx"><b>Telegram চ্যানেল</b><small>Trader Sadnan Free Channel · @TraderSadnan1</small></span><span class="so-go">JOIN</span></a>
+      <a class="so tg" href="https://t.me/TraderSadnan" target="_blank" rel="noopener">
+        <span class="so-ic"><svg viewBox="0 0 24 24"><path d="M21.9 4.3 18.6 19.9c-.2 1.1-.9 1.4-1.8.9l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.2-8.3c.4-.4-.1-.6-.6-.2L6 13.5 1.1 12c-1.1-.3-1.1-1.1.2-1.6L20.5 3c.9-.3 1.7.2 1.4 1.3z"/></svg></span><span class="so-tx"><b>Telegram পার্সোনাল</b><small>সরাসরি মেসেজ দিন · @TraderSadnan</small></span><span class="so-go">MESSAGE</span></a>
+    </div>
+    <div class="copy">© ২০২৬ Trader Sadnan</div>
   </section>
 </div>
 
@@ -1177,15 +1253,15 @@ function beep(dir, stars = 4) {
   } catch (e) {}
 }
 
-/* ---------- logics on the card: the user's rule + Claude's 3 Bollinger logics ---------- */
+/* ---------- logics on the card ---------- */
 const LOGICS = [
-  ["mtf", "আপনার লজিক", "আপনার লজিক: ৩+ বড় টাইমফ্রেম + ১ মিনিট একদিকে, দাম EMA20-এ পুলব্যাক"],
-  ["bb1", "BB-১", "বলিঞ্জার ১: দাম ৩.২৫σ ব্যান্ডের বাইরে → উল্টো দিকে ট্রেড"],
-  ["bb2", "BB-২", "বলিঞ্জার ২: ৩σ ব্যান্ডের বাইরে + RSI(3) ৯০/১০ পার → উল্টো দিকে"],
-  ["bb3", "BB-৩", "বলিঞ্জার ৩: ২.৫σ ব্যান্ডের বাইরে + RSI(3) ৮৫/১৫ + EMA20 থেকে দূরে → উল্টো দিকে"],
+  ["mtf", "লজিক ১", "লজিক ১: ৩+ বড় টাইমফ্রেম + ১ মিনিট একদিকে, দাম EMA20-এ পুলব্যাক"],
+  ["l2", "লজিক ২", "লজিক ২: রিভার্সাল সেটআপ"],
+  ["l3", "লজিক ৩", "লজিক ৩: রিভার্সাল সেটআপ"],
+  ["l4", "লজিক ৪", "লজিক ৪: রিভার্সাল সেটআপ"],
 ];
-const LOGIC_NAME = { mtf: "আপনার লজিক (মাল্টি-টাইমফ্রেম)", bb1: "বলিঞ্জার লজিক ১", bb2: "বলিঞ্জার লজিক ২",
-  bb3: "বলিঞ্জার লজিক ৩", super: "🔥 সুপার — ৩টা বলিঞ্জার লজিক একসাথে" };
+const LOGIC_NAME = { mtf: "লজিক ১", l2: "লজিক ২", l3: "লজিক ৩",
+  l4: "লজিক ৪", super: "🔥 সুপার — লজিক ২, ৩, ৪ একসাথে" };
 const FIRE_HTML = (() => {
   const fl = [[4, .8, .9], [15, 1.05, 1.2], [27, .85, 1], [39, 1.2, 1.35], [51, .95, 1.05], [62, 1.15, 1.25], [74, .9, .95], [86, 1.1, 1.3], [97, .8, 1.1]]
     .map(([x, sc, d], k) => `<i style="--x:${x}%;--s:${sc};--d:${d * .55}s;--dl:-${(k * .17).toFixed(2)}s"></i>`).join("");
@@ -1308,14 +1384,14 @@ function cardHtml(r, i, data, anim) {
       </div>
       <div class="tc-exp" title="মেয়াদ ১ মিনিট"><b>১</b><small>মিনিট</small></div>
     </div>
-    <div class="tc-logics"><span>🧠</span>${logics}</div>
     ${L ? `<div class="lockbar" data-entry="${L.entryTime}" data-sig="${L.signalAt}" data-r1="${L.r1}" data-r2="${L.r2}" data-final="${L.final || ""}"
       data-pair="${L.pair}" data-dir="${L.dir}" data-ep="${L.entryPrice ?? ""}" data-p1="${L.r1Price ?? ""}" data-p2="${L.r2Price ?? ""}" data-live="${r.price ?? ""}"></div>` : ""}
-    <button class="more" data-pair="${r.pair}" aria-expanded="${openPairs.has(r.pair)}"><span>চার্ট ও টাইমফ্রেম</span><i>▾</i></button>
+    <button class="more" data-pair="${r.pair}" aria-expanded="${openPairs.has(r.pair)}"><span>লজিক, টাইমফ্রেম ও চার্ট</span><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></i></button>
     <div class="details">
-      <div class="tc-chart">${chart}</div>
-      <div class="tc-tfs-head">${ck.z != null ? `🎯 বলিঞ্জার ব্যান্ড থেকে <b>${BN(Math.abs(ck.z).toFixed(1))}σ</b> দূরে · RSI(3) <b>${BN(Math.round(ck.rsi3))}</b>` : `🧭 ${agree}`}</div>
+      <div class="tc-logics">${logics}</div>
+      <div class="tc-tfs-head">${(ck.logics || []).some(k => k !== "mtf") ? `🎯 রিভার্সাল সেটআপ · দাম উল্টো দিকে ফেরার জোনে` : `🧭 ${agree}`}</div>
       <div class="tc-tfs">${tfs}</div>
+      <div class="tc-chart">${chart}</div>
     </div>
     ${L ? `<div class="tc-mtg">🔁 লস হলে <b class="mono">${bdHM(L.entryTime + 60)}</b>-এ একই দিকে ${word} — ১ ধাপ MTG</div>` : ""}
   </div>`;
@@ -1354,7 +1430,7 @@ const RES_LABEL = { win: "WIN", loss: "LOSS", draw: "ড্র", void: "বা�
 const RES_CLASS = { mtgWin: "win", mtgLoss: "loss", mtgDraw: "draw", mtgPending: "pending" };
 const bdHM = t => new Date(t * 1000).toLocaleTimeString("en-US", { timeZone: "Asia/Dhaka", hour: "numeric", minute: "2-digit", hour12: true });
 
-function resTile(label, s, payout) {
+function resTile(label, s, payout, strip = []) {
   const won = s.win + s.mtgWin, done = won + s.mtgLoss + s.mtgDraw, /* MTG draw = first trade lost */ pct = done ? Math.round(won / done * 100) : null;
   const p = payout || 0.85, m = (1 + p) / p, beMtg = (1 + m) / (1 + m + p), be = 1 / (1 + p);
   const C = 2 * Math.PI * 25, off = C * (1 - (pct ?? 0) / 100);
@@ -1367,7 +1443,11 @@ function resTile(label, s, payout) {
       <div class="tt">${label}</div>
       <div class="nums"><span class="w"><b>${BN(s.win)}</b>WIN</span><span class="w"><b>${BN(s.mtgWin)}</b>MTG WIN</span><span class="l"><b>${BN(s.mtgLoss)}</b>MTG LOSS</span>${s.draw + s.mtgDraw ? `<span class="d"><b>${BN(s.draw + s.mtgDraw)}</b>ড্র</span>` : ""}</div>
       ${s.mtgPending ? `<div class="be">${BN(s.mtgPending)}টা MTG পেন্ডিং</div>` : ""}
-    </div></div>`;
+    </div>
+    ${strip.length ? `<div class="res-strip"><div class="rs-lbl">শেষ ${BN(strip.length)}টা ট্রেড · বাঁ থেকে ডানে নতুন</div>
+      <div class="rs-dots">${strip.map((t, k) => `<i class="${t.final}" style="--k:${k}" title="${bdHM(t.entryTime)} · ${pairName(t.pair)} · ${RES_LABEL[t.final] || t.final}"></i>`).join("")}</div>
+      <div class="rs-key"><span>WIN</span><span class="k2">MTG WIN</span><span class="k3">LOSS</span></div></div>` : ""}
+  </div>`;
 }
 
 const RES_SHOW = 10;   // only the last 10 signals are shown
@@ -1379,7 +1459,13 @@ function renderResults(data) {
   const list = R.recent.filter(t => t.final && t.final !== "pending" && t.final !== "void").slice(0, RES_SHOW)   // last 10 with a result
     .map(t => ({ ...t, final: asWin(t.final) }));
   const count = { win: 0, mtgWin: 0, mtgLoss: 0, draw: 0, mtgDraw: 0, mtgPending: 0, ...list.reduce((a, t) => (a[t.final] = (a[t.final] || 0) + 1, a), {}) };
-  $("res-sum").innerHTML = resTile("১ মিনিট + ১ ধাপ MTG · শেষ ১০টা", count, data.payout);
+  const strip = R.recent.filter(t => ["win", "draw", "mtgWin", "mtgDraw", "mtgLoss"].includes(t.final)).slice(0, 20)
+    .map(t => ({ ...t, final: asWin(t.final) })).reverse();
+  const sig = strip.map(t => t.id + t.final).join();
+  if ($("res-sum")._sig !== sig + count.mtgPending) {   // rebuild only when a result changes (keeps the bars' animation calm)
+    $("res-sum")._sig = sig + count.mtgPending;
+    $("res-sum").innerHTML = resTile("১ মিনিট + ১ ধাপ MTG · শেষ ১০টা", count, data.payout, strip);
+  }
   const rows = list;
   const badge = res => `<span class="badge ${RES_CLASS[res] || res}">${RES_LABEL[res] || res}</span>`;
   $("res-list").innerHTML = list.length
@@ -1650,6 +1736,7 @@ function render(data) {
   const loud = newTop[0], hotOne = newTop.find(r => r.lock.super);
   if (hotOne) { superAlert(hotOne); flashTitle(); }          // SUPER: the sound always plays (user: must)
   else if (soundOn && loud) beep(loud.signal, loud.stars);
+  if (hotOne && navigator.vibrate) try { navigator.vibrate([350, 150, 350]); } catch (e) {}   // phones: 2 buzzes, only on a SUPER signal (user)
   if (notifyOn) newTop.slice(0, 3).forEach(notifySignal);
   else newTop.filter(r => r.lock.super).forEach(notifySignal);   // SUPER: notify whenever permission is there
   lastSignals = Object.fromEntries(data.pairs.map(r => [r.pair, signalKey(r)]));
@@ -1740,7 +1827,7 @@ function notifySignal(r) {
     title: `${sup ? "🔥 সুপার সিগন্যাল · " : ""}${up ? "▲" : "▼"} ${pairName(r.pair)} ${up ? "UP" : "DOWN"} · ${BN(r.stars)}★`,
     body: `পরের ১ মিনিট · ${kind} · দাম ${fmtPrice(r.pair, r.price)}`,
     tag: r.pair, url: "/",
-    requireInteraction: sup, vibrate: sup ? [400, 120, 400, 120, 700] : [140, 70, 140],
+    requireInteraction: sup, vibrate: sup ? [350, 150, 350] : [],   // user: only SUPER buzzes, twice
   };
   getSW().then(reg => reg.active ? reg.active.postMessage(msg) : reg.showNotification(msg.title, msg)).catch(() => {});
 }
@@ -1791,6 +1878,28 @@ load();
   setTimeout(() => { load(); timedLoads(); }, wait * 1000);
 })();
 // live countdown on each locked card
+const fxState = {};   // card key -> last lockbar class, so the effect plays once, only when the result arrives
+function resultFx(card, win) {
+  if (!card || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const b = card.getBoundingClientRect(), fx = document.createElement("div");
+  fx.className = "fx-layer " + (win ? "win" : "loss");
+  Object.assign(fx.style, { left: b.left + scrollX + "px", top: b.top + scrollY + "px", width: b.width + "px", height: b.height + "px",
+    borderRadius: getComputedStyle(card).borderRadius });
+  if (win) {
+    const cols = ["#00e0a4", "#ffc94d", "#7df9ff", "#ffffff", "#5dffb0"];
+    [[.3, .3, 0], [.72, .24, .22], [.5, .55, .44], [.2, .62, .66], [.8, .6, .8]].forEach(([x, y, d]) => {
+      const c = cols[Math.floor(Math.random() * cols.length)];
+      let h = `<b style="left:${x * 100}%;top:${y * 100}%;--c:${c};--dl:${d}s"></b>`;
+      for (let k = 0; k < 20; k++) {
+        const a = k / 20 * Math.PI * 2 + Math.random() * .3, r = 50 + Math.random() * 45;
+        h += `<i style="left:${x * 100}%;top:${y * 100}%;--c:${k % 3 ? c : cols[(k + 1) % cols.length]};--dx:${(Math.cos(a) * r).toFixed(1)}px;--dy:${(Math.sin(a) * r).toFixed(1)}px;--dl:${d}s"></i>`;
+      }
+      fx.insertAdjacentHTML("beforeend", h);
+    });
+  }
+  document.body.appendChild(fx);
+  setTimeout(() => fx.remove(), win ? 2400 : 1700);
+}
 function tickLocks() {
   const now = Date.now() / 1000 + clockSkew;
   document.querySelectorAll("[data-entry]").forEach(el => {
@@ -1826,6 +1935,9 @@ function tickLocks() {
       el.innerHTML = "✔ শেষ — রেজাল্ট নিচে দেখুন";
       el.className = "lockbar done";
     }
+    const key = D.pair + e, was = fxState[key];
+    if (was !== undefined && !/done/.test(was) && /res-[wl]/.test(el.className)) resultFx(card, /res-w/.test(el.className));
+    fxState[key] = el.className;
   });
 }
 setInterval(tickLocks, 250);
@@ -1880,7 +1992,8 @@ setInterval(renderSessions, 20000);
 const NEWS_BEFORE = 20 * 60, NEWS_AFTER = 20 * 60, NEWS_OK = 5 * 60;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 /* demo (for the owner to preview): ?demo=news cycles the 3 news states every 6 s,
-   ?demo=holiday shows the bank-holiday page, ?demo=closed the outside-hours page */
+   ?demo=holiday shows the bank-holiday page, ?demo=closed the outside-hours page,
+   ?demo=signal two sample signal cards */
 const DEMO = new URLSearchParams(location.search).get("demo");
 function demoData(data) {
   if (!DEMO) return data;
@@ -1889,6 +2002,30 @@ function demoData(data) {
     data.locked = [];
     data.hours = { open: false, nextOpen: Math.floor(now / 60) * 60 + (DEMO === "holiday" ? 3 * 86400 : 17 * 3600),
       holiday: DEMO === "holiday" ? { why: ["GBP Bank Holiday", "USD Bank Holiday"], sessions: ["লন্ডন", "নিউ ইয়র্ক"] } : null };
+  }
+  if (DEMO === "result") {   // every 20 s: 10 s "checking", then EUR/USD WIN + GBP/USD MTG LOSS
+    const e = Math.floor(now / 20) * 20 - 130, done = now % 20 >= 10, px = p => ((data.pairs.find(r => r.pair === p) || {}).price) || 1;
+    const mk = (pair, dir, sup, r1, r2, final) => ({ id: `demo-${pair}-${e}`, rule: "demo", market: "real", pair, dir, kind: sup ? "super" : "mtf",
+      stars: 5, super: sup, checks: { agree: 4, logics: sup ? ["l2", "l3", "l4"] : ["mtf"] }, signalAt: e - 10, signalPrice: px(pair),
+      entryTime: e, entryPrice: px(pair), r1, r1Price: px(pair), r2, r2Price: px(pair), final });
+    data.hours = Object.assign({}, data.hours, { open: true });
+    data.locked = done ? [mk("EURUSD", "up", false, "win", "pending", "win"), mk("GBPUSD", "down", true, "loss", "loss", "mtgLoss")]
+                       : [mk("EURUSD", "up", false, "pending", "pending", "pending"), mk("GBPUSD", "down", true, "loss", "pending", "pending")];
+  }
+  if (DEMO === "signal") {   // two sample cards (your rule + a SUPER), entry at the next minute
+    const entry = Math.floor(now / 60) * 60 + 60, px = p => ((data.pairs.find(r => r.pair === p) || {}).price) || 1;
+    const mk = (pair, dir, kind, stars, sup, logics) => ({ id: `demo-${pair}-${entry}`, rule: "demo", market: "real", pair, dir, kind, stars,
+      super: sup, checks: { agree: 4, logics }, signalAt: now, signalPrice: px(pair), entryTime: entry, entryPrice: null,
+      r1: "pending", r1Price: null, r2: "pending", r2Price: null, final: "pending" });
+    data.hours = Object.assign({}, data.hours, { open: true });
+    data.locked = [mk("EURUSD", "up", "mtf", 5, false, ["mtf"]), mk("GBPUSD", "down", "super", 5, true, ["l2", "l3", "l4"])];
+    // sample 1-minute candles (4 closed + the running one), so the card chart shows in the demo
+    const bars = (pair, steps) => { let c = px(pair); const u = c * 0.00012, out = [];
+      [...steps].reverse().forEach(s => c -= s * u);
+      steps.forEach((s, k) => { const o = c; c = o + s * u;
+        out.push({ t: entry - 60 * (steps.length - k), o, c, h: Math.max(o, c) + u * .4, l: Math.min(o, c) - u * .4, live: k === steps.length - 1 }); });
+      return out; };
+    data.candles = { EURUSD: bars("EURUSD", [1.2, -0.8, -1.1, 0.4, 0.9]), GBPUSD: bars("GBPUSD", [1.4, 1.1, 2.2, 1.6, -0.6]) };
   }
   return data;
 }

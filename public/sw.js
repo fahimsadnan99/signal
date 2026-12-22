@@ -13,7 +13,7 @@ function show(n) {
     tag: n.tag || "signal",
     renotify: true,
     requireInteraction: !!n.requireInteraction,   // SUPER signals stay until tapped
-    vibrate: n.vibrate || [140, 70, 140],
+    vibrate: n.vibrate || [],   // the page sends the pattern: 2 buzzes for SUPER, none for others
     data: { url: n.url || "/" },
   });
 }
