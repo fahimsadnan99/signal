@@ -36,6 +36,7 @@ from pathlib import Path
 
 import clock      # internet-corrected time for candle boundaries (this PC ran 0.65 s fast)
 import fast_feed  # live prices 1-3 s fresh (TrueFX + Yahoo without old cached copies)
+import ff_calendar  # Forex Factory: London / New York bank holidays = market off, red news = warning
 import otc_feed   # optional Quotex OTC prices (off unless QUOTEX_EMAIL / QUOTEX_PASSWORD are set)
 
 PORT = int(os.environ.get("PORT", "8000"))
@@ -1027,6 +1028,35 @@ RESULTS_KEEP = 2000
 TRACK_EVERY = 20             # seconds between background checks (also runs with no browser open)
 VOID_AFTER = 20 * 60         # no price data this long after entry (market closed) -> void
 BD_OFFSET = 6 * 3600         # Bangladesh time, for "today"
+# Signal hours (user, 2026-12-22): only the London + New York part of the day, 2 PM to 12 midnight
+# Bangladesh time, Monday to Friday. No signals in the Sydney/Tokyo hours or on Saturday/Sunday.
+SIGNAL_FROM_H, SIGNAL_TO_H = 14, 24
+SIGNAL_DAYS = (0, 1, 2, 3, 4)   # Mon..Fri (Python weekday, Bangladesh date)
+
+
+def _bd_day(ts):
+    return time.strftime("%Y-%m-%d", time.gmtime(ts + BD_OFFSET))
+
+
+def signal_hours_open(ts):
+    """May a trade start at this moment? (Bangladesh time, Mon-Fri, 14:00-24:00, not a bank holiday
+    of London/New York on Forex Factory - user)"""
+    t = time.gmtime(ts + BD_OFFSET)
+    return (t.tm_wday in SIGNAL_DAYS and SIGNAL_FROM_H <= t.tm_hour < SIGNAL_TO_H
+            and not ff_calendar.off(_bd_day(ts)))
+
+
+def signal_hours(now):
+    """Open now?, today's holiday (if any), and when the next signal window starts (unix time)."""
+    day0 = int(now + BD_OFFSET) // 86400 * 86400 - BD_OFFSET   # Bangladesh midnight today, as unix time
+    nxt = None
+    for d in range(15):
+        start = day0 + d * 86400 + SIGNAL_FROM_H * 3600
+        if start > now and signal_hours_open(start):
+            nxt = start
+            break
+    return {"open": signal_hours_open(now), "from": SIGNAL_FROM_H, "to": SIGNAL_TO_H,
+            "days": list(SIGNAL_DAYS), "nextOpen": nxt, "holiday": ff_calendar.off(_bd_day(now))}
 
 _trades = []
 _active = {}                 # pair -> (signal, kind) currently shown
@@ -1073,8 +1103,8 @@ def record_and_resolve(data):
         # Lock the next minute's signals 10-2 seconds before the candle closes. A locked signal stays on
         # screen for the whole trade minute, then leaves and its result shows (user, 2026-12-21).
         sec = now % 60
-        if LOCK_FROM <= sec < LOCK_TO:
-            entry = int(now) // 60 * 60 + 60
+        entry = int(now) // 60 * 60 + 60
+        if LOCK_FROM <= sec < LOCK_TO and signal_hours_open(entry):   # signal hours only (user)
             have = [t for t in _trades if t.get("rule") == RULE_VERSION and t["entryTime"] == entry]
             taken = {t["pair"] for t in have}
             room = LOCK_MAX - len(have)            # 2 a minute in all (user), SUPER first
@@ -1233,6 +1263,8 @@ def build_api():
             r["spark"] = []
         r.pop("hist", None)
     data["lockFrom"] = LOCK_FROM
+    data["hours"] = signal_hours(data["serverTime"])
+    data["news"] = ff_calendar.news(data["serverTime"])   # red news: the page warns 20 min before to 20 min after
     return json.dumps(data, separators=(",", ":")).encode()
 
 
@@ -1324,6 +1356,7 @@ if __name__ == "__main__":
     fast_feed.start(PAIRS)
     otc_feed.watch_real(PAIRS)
     otc_feed.start()
+    ff_calendar.start()
     print("Quotex OTC: " + ("on" if otc_feed.enabled() else "off - set QUOTEX_EMAIL and QUOTEX_PASSWORD to switch it on"), flush=True)
     threading.Thread(target=tracker_loop, daemon=True).start()
     print(f"Signal server running:  http://{'localhost' if HOST == '127.0.0.1' else HOST}:{PORT}", flush=True)

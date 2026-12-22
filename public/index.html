@@ -5,16 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trader Sadnan · লাইভ সিগন্যাল</title>
 <link rel="icon" type="image/png" href="favicon.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#05080f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Trader Sadnan">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="image" href="logo.webp" type="image/webp">
-<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700;800&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700;800&family=Space+Grotesk:wght@500;600;700&family=Orbitron:wght@800;900&display=swap">
 <style>
   @property --angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
   :root {
@@ -74,7 +75,8 @@
   header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 28px; }
   .brand { display: flex; align-items: center; gap: 14px; }
   .brand picture { display: block; flex: none; }
-  .logo { height: 108px; width: auto; display: block; margin: -18px -6px -18px -10px; flex: none;
+  /* smaller, cleaner logo (user, 2026-12-22): 80px, soft glow + a bull/bear light line under it, no dashed ring */
+  .logo { height: 80px; width: auto; display: block; margin: -12px -4px -12px -6px; flex: none;
     filter: drop-shadow(0 6px 18px rgba(0, 0, 0, .55)) drop-shadow(0 0 22px rgba(90, 220, 60, .18));
     animation: logoFloat 5s ease-in-out infinite, logoBattle 4s ease-in-out infinite; }
   @keyframes logoFloat { 50% { transform: translateY(-3px) scale(1.02); } }
@@ -85,27 +87,28 @@
   .logo-box { position: relative; display: block; flex: none; cursor: pointer; isolation: isolate;
     animation: logoIn .9s cubic-bezier(.2,1.4,.4,1) both; -webkit-tap-highlight-color: transparent; }
   @keyframes logoIn { from { transform: scale(.55) rotate(-10deg); opacity: 0; filter: blur(6px); } }
-  .logo-box::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 88px; height: 88px;
-    margin: -44px 0 0 -44px; border-radius: 50%; opacity: .55; filter: blur(14px);
-    background: conic-gradient(from 0deg, rgba(0,224,164,.75), transparent 30%, rgba(255,77,109,.7) 50%, transparent 80%, rgba(0,224,164,.75));
-    animation: logoSpin 6s linear infinite; }
-  .logo-box::after { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 96px; height: 96px;
-    margin: -48px 0 0 -48px; border-radius: 50%; border: 1.5px dashed rgba(255,255,255,.14);
-    animation: logoSpin 18s linear infinite reverse; }
+  .logo-box::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 70px; height: 56px;
+    margin: -28px 0 0 -35px; border-radius: 50%; opacity: .38; filter: blur(16px);
+    background: conic-gradient(from 0deg, rgba(0,224,164,.8), transparent 30%, rgba(255,77,109,.75) 50%, transparent 80%, rgba(0,224,164,.8));
+    animation: logoSpin 8s linear infinite; }
+  .logo-box::after { content: ""; position: absolute; z-index: -1; left: 16%; right: 16%; bottom: 4px; height: 2px; border-radius: 2px;
+    background: linear-gradient(90deg, transparent, #00e0a4 30%, #ffd36b 50%, #ff4d6d 70%, transparent);
+    box-shadow: 0 0 10px rgba(255, 211, 107, .45); opacity: .75; animation: logoLine 4s ease-in-out infinite; }
   @keyframes logoSpin { to { transform: rotate(360deg); } }
+  @keyframes logoLine { 50% { opacity: .35; transform: scaleX(.8); } }
   .logo-shine { position: absolute; inset: 0; pointer-events: none;
     -webkit-mask: url(logo.webp) center / contain no-repeat; mask: url(logo.webp) center / contain no-repeat;
     background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.75) 50%, transparent 60%) no-repeat;
     background-size: 250% 100%; background-position: 160% 0; animation: logoFloat 5s ease-in-out infinite, logoShine 4.5s 1.2s ease-in-out infinite; }
   @keyframes logoShine { 0%, 60% { background-position: 160% 0; } 100% { background-position: -60% 0; } }
-  .logo-spark { position: absolute; bottom: 18%; font: 800 10px/1 "Space Grotesk", sans-serif; opacity: 0; pointer-events: none;
+  .logo-spark { position: absolute; bottom: 18%; font: 800 8px/1 "Space Grotesk", sans-serif; opacity: 0; pointer-events: none;
     animation: logoSpark 3.2s ease-out infinite; }
   .logo-spark.u { color: #00e0a4; text-shadow: 0 0 8px rgba(0,224,164,.9); }
   .logo-spark.d { color: #ff4d6d; text-shadow: 0 0 8px rgba(255,77,109,.9); }
   @keyframes logoSpark { 0% { transform: translateY(0) scale(.6); opacity: 0; } 15% { opacity: 1; }
-    100% { transform: translateY(-62px) scale(1.15); opacity: 0; } }
+    100% { transform: translateY(-46px) scale(1.1); opacity: 0; } }
   .logo-spark.d { animation-name: logoSparkD; }
-  @keyframes logoSparkD { 0% { transform: translateY(-58px) scale(.6); opacity: 0; } 15% { opacity: 1; }
+  @keyframes logoSparkD { 0% { transform: translateY(-44px) scale(.6); opacity: 0; } 15% { opacity: 1; }
     100% { transform: translateY(4px) scale(1.15); opacity: 0; } }
   .logo-box.clash .logo { animation: logoClash .55s ease-in-out; }
   .logo-box.clash::before { opacity: 1; filter: blur(8px); }
@@ -155,6 +158,36 @@
   .seg button { font-size: 13px; color: var(--muted); background: none; border: 0; border-radius: 9px; padding: 5px 12px; cursor: pointer; transition: .2s; white-space: nowrap; }
   .seg button:hover { color: var(--text); }
   .seg button.on { background: rgba(255, 255, 255, .1); color: var(--text); box-shadow: 0 1px 0 rgba(255, 255, 255, .08) inset, 0 4px 12px rgba(0, 0, 0, .3); }
+  /* install as an app (user, 2026-12-22): one tap on Android/desktop Chrome, a short guide on iPhone */
+  .btn[hidden] { display: none; }
+  .btn.inst-btn { color: #04110c; font-weight: 700; border-color: transparent; background: linear-gradient(90deg, #00e0a4, #7dffd8); box-shadow: 0 0 16px rgba(0, 224, 164, .35); }
+  .inst-bar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; gap: 12px;
+    padding: 12px 12px 12px 14px; border-radius: 18px; background: linear-gradient(180deg, rgba(22, 30, 52, .97), rgba(12, 17, 30, .98));
+    border: 1px solid rgba(0, 224, 164, .35); box-shadow: 0 18px 50px rgba(0, 0, 0, .6), 0 0 24px rgba(0, 224, 164, .15); animation: instUp .5s cubic-bezier(.2, 1.3, .4, 1); }
+  .inst-bar[hidden] { display: none; }
+  @keyframes instUp { from { transform: translateY(120%); opacity: 0; } }
+  .inst-bar img { width: 46px; height: 46px; border-radius: 12px; flex: none; box-shadow: 0 4px 14px rgba(0, 0, 0, .5); }
+  .inst-bar .ib-t { flex: 1; min-width: 0; }
+  .inst-bar .ib-t b { display: block; font: 700 14.5px "Hind Siliguri", sans-serif; color: #fff; }
+  .inst-bar .ib-t small { font-size: 12px; color: var(--muted); }
+  .inst-bar .ib-go { flex: none; font: 700 13.5px "Hind Siliguri", sans-serif; color: #04110c; background: linear-gradient(90deg, #00e0a4, #7dffd8);
+    border: 0; border-radius: 12px; padding: 9px 14px; cursor: pointer; box-shadow: 0 0 14px rgba(0, 224, 164, .4); }
+  .inst-bar .ib-x { flex: none; background: none; border: 0; color: var(--dim); font-size: 18px; cursor: pointer; padding: 4px; }
+  @media (min-width: 900px) { .inst-bar { left: auto; right: 22px; bottom: 22px; width: 380px; } }
+  .inst-modal { position: fixed; inset: 0; z-index: 70; display: grid; place-items: end center; background: rgba(3, 5, 10, .7); backdrop-filter: blur(6px); }
+  .inst-modal[hidden] { display: none; }
+  .im-card { width: min(460px, 100%); margin: 12px; padding: 22px 20px 18px; border-radius: 22px; text-align: center;
+    background: linear-gradient(180deg, rgba(22, 30, 52, .98), rgba(10, 15, 27, .99)); border: 1px solid rgba(0, 224, 164, .3); animation: instUp .45s cubic-bezier(.2, 1.3, .4, 1); }
+  @media (min-width: 640px) { .inst-modal { place-items: center; } }
+  .im-card img { width: 64px; height: 64px; border-radius: 16px; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); }
+  .im-card h3 { margin: 10px 0 4px; font: 700 18px "Hind Siliguri", sans-serif; }
+  .im-card p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+  .im-steps { text-align: left; display: flex; flex-direction: column; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
+  .im-steps li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .035); border: 1px solid var(--line); font-size: 14px; }
+  .im-steps li i { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 12px "JetBrains Mono", monospace; font-style: normal; color: #04110c; background: var(--up); }
+  .im-steps li b { color: #fff; }
+  .im-note { font-size: 12px; color: var(--gold); margin-bottom: 12px; }
+  .im-card .btn { width: 100%; }
   .btn { font-size: 13px; color: var(--text); background: rgba(255, 255, 255, .035); border: 1px solid var(--line); border-radius: 12px; padding: 7px 13px; cursor: pointer; transition: .2s; }
   .btn:hover { border-color: var(--line2); background: rgba(255, 255, 255, .07); }
   .btn.on { border-color: rgba(255, 201, 77, .5); color: var(--gold); }
@@ -325,30 +358,43 @@
 
   /* name built from candlesticks */
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .wordmark { display: inline-flex; }
-  .wordmark svg { height: 33px; width: auto; display: block; overflow: visible; filter: drop-shadow(0 0 10px rgba(0,224,164,.18)); }
-  .wm-c { transform-box: fill-box; transform-origin: 50% 100%; animation: wmGrow .55s cubic-bezier(.2,1.5,.4,1) both; }
+  /* the name as a trading-channel wordmark (user, 2026-12-22: nicer, unique, looks like a trading channel):
+     bold futuristic type, SADNAN in a bull-green to gold shimmer, a mini candle chart between the words,
+     and a live rising price line under the name with a light running along it */
+  .wordmark { position: relative; display: inline-flex; flex-direction: column; padding-bottom: 9px; line-height: 1; }
+  .wm-row { display: flex; align-items: flex-end; gap: 9px; }
+  .wm-word { font: 900 29px/1 "Orbitron", "Space Grotesk", sans-serif; letter-spacing: 2.5px; white-space: nowrap; display: inline-flex; }
+  .wm-word span { display: inline-block; animation: wmLetter .6s cubic-bezier(.2,1.4,.4,1) both; }
+  @keyframes wmLetter { from { opacity: 0; transform: translateY(12px) scale(.7); filter: blur(4px); } }
+  .wm-trader span { background: linear-gradient(180deg, #ffffff 30%, #9fb0d6); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .35)); }
+  .wm-sadnan { background: linear-gradient(100deg, #00e0a4 0%, #7dffd8 22%, #ffe08a 45%, #ffc94d 60%, #00e0a4 85%) 0 0 / 220% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent; animation: wmShimmer 6s linear infinite;
+    filter: drop-shadow(0 0 12px rgba(0, 224, 164, .28)); }
+  .wm-sadnan { animation: wmLetter .7s .35s cubic-bezier(.2,1.4,.4,1) both, wmShimmer 6s linear infinite; }
+  @keyframes wmShimmer { to { background-position: -220% 0; } }
+  .wm-candles { width: 22px; height: 29px; flex: none; overflow: visible; margin-bottom: 1px; }
+  .wm-candles rect, .wm-candles line { transform-box: fill-box; transform-origin: 50% 100%; animation: wmGrow .6s cubic-bezier(.2,1.5,.4,1) both; }
   @keyframes wmGrow { from { transform: scaleY(0); opacity: 0; } }
-  .wm-sheen { animation: wmSheen 6s ease-in-out infinite; }
-  @keyframes wmSheen { 0%, 55% { transform: translateX(-160px); } 100% { transform: translateX(var(--wm-w)); } }
-  .wm-live { transform-box: fill-box; transform-origin: 50% 100%; animation: wmLive 1.1s ease-in-out infinite alternate; }
-  @keyframes wmLive { from { transform: scaleY(.55); } to { transform: scaleY(1.1); } }
-  /* wordmark as a live chart: trend line drawn through the letters, a light running along it, ticking candles */
-  .wm-grid line { stroke: var(--line, rgba(255,255,255,.08)); stroke-dasharray: 2 4; }
+  .wm-candles .wm-live { animation: wmGrow .6s .5s cubic-bezier(.2,1.5,.4,1) both, wmLive 1.1s 1.1s ease-in-out infinite alternate; }
+  @keyframes wmLive { from { transform: scaleY(.7); } to { transform: scaleY(1.08); } }
+  .wm-b { transition: filter .45s ease; }
+  .wm-b.tick { filter: brightness(1.8) drop-shadow(0 0 5px rgba(0, 224, 164, .8)); transition-duration: .08s; }
+  .wm-line { position: absolute; left: 0; right: 0; bottom: -2px; height: 12px; width: 100%; overflow: visible; }
   .wm-area { opacity: 0; animation: wmFade 1s .9s ease-out forwards; }
   @keyframes wmFade { to { opacity: 1; } }
-  .wm-trend { fill: none; stroke: url(#wmTrend); stroke-width: 1.8; stroke-linecap: round; opacity: .8; stroke-linejoin: round;
-    stroke-dasharray: 1; stroke-dashoffset: 1; animation: wmDraw 1.7s .25s cubic-bezier(.6,.1,.3,1) forwards;
-    filter: drop-shadow(0 0 4px var(--wm-glow, rgba(0,224,164,.6))); }
+  .wm-trend { fill: none; stroke: url(#wmTrend); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 1; stroke-dashoffset: 1; animation: wmDraw 1.6s .4s cubic-bezier(.6,.1,.3,1) forwards;
+    filter: drop-shadow(0 0 4px rgba(0, 224, 164, .7)); }
   @keyframes wmDraw { to { stroke-dashoffset: 0; } }
-  .wm-flow { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: .05 .95; opacity: 0;
-    animation: wmFlow 3.2s 2s linear infinite; filter: drop-shadow(0 0 5px #fff); }
-  @keyframes wmFlow { 0% { stroke-dashoffset: 1.05; opacity: .9; } 85% { opacity: .9; } 100% { stroke-dashoffset: 0; opacity: 0; } }
-  .wm-dot { opacity: 0; animation: wmFade .3s 1.9s forwards; }
-  .wm-ripple { transform-box: fill-box; transform-origin: center; opacity: 0; animation: wmRipple 1.8s 2s ease-out infinite; }
-  @keyframes wmRipple { 0% { transform: scale(1); opacity: .8; } 100% { transform: scale(4.5); opacity: 0; } }
-  .wm-b { transition: filter .45s ease; }
-  .wm-b.tick { filter: brightness(1.9) drop-shadow(0 0 6px var(--wm-glow, rgba(0,224,164,.7))); transition-duration: .08s; }
+  .wm-flow { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: .06 .94; opacity: 0;
+    animation: wmFlow 3.4s 2s linear infinite; filter: drop-shadow(0 0 5px #fff); }
+  @keyframes wmFlow { 0% { stroke-dashoffset: 1.06; opacity: .9; } 85% { opacity: .9; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+  @media (max-width: 380px) { .wm-word { font-size: 18px !important; letter-spacing: 1px !important; } .wm-candles { width: 13px !important; height: 18px !important; } }
+  .wm-pt { position: absolute; right: -4px; bottom: 5.5px; width: 7px; height: 7px; border-radius: 50%; }
+  .wm-dot { opacity: 0; background: #ffc94d; box-shadow: 0 0 10px #ffc94d; animation: wmFade .3s 1.9s forwards; }
+  .wm-ripple { border: 1.5px solid #ffc94d; opacity: 0; animation: wmRipple 1.8s 2s ease-out infinite; }
+  @keyframes wmRipple { 0% { transform: scale(1); opacity: .8; } 100% { transform: scale(4); opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .scanner *, .wordmark * { animation: none !important; } .wm-trend { stroke-dashoffset: 0; } .wm-area, .wm-dot { opacity: 1; } .sc-hit, .sc-blip { opacity: .8; } }
   @keyframes sweep { to { transform: rotate(360deg); } }
 
@@ -402,19 +448,19 @@
 
   @media (max-width: 900px) {
     h1 { font-size: 24px; }
-    .wordmark svg { height: 32px; }
+    .wm-word { font-size: 25px; letter-spacing: 2px; } .wm-candles { width: 19px; height: 25px; }
   }
   @media (max-width: 640px) {
     body { font-size: 14px; }
     .wrap { padding: 12px 12px 36px; }
     header { gap: 10px; }
     .brand { gap: 10px; }
-    .logo { height: 70px; margin: -12px -4px -12px -8px; }
-    .logo-box::before { width: 60px; height: 60px; margin: -30px 0 0 -30px; }
-    .logo-box::after { width: 66px; height: 66px; margin: -33px 0 0 -33px; }
-    .logo-spark { font-size: 8px; }
+    .logo { height: 56px; margin: -8px -3px -8px -5px; }
+    .logo-box::before { width: 50px; height: 40px; margin: -20px 0 0 -25px; }
+    .logo-box::after { bottom: 2px; }
+    .logo-spark { font-size: 7px; }
     h1 { font-size: 20px; gap: 7px; }
-    .wordmark svg { height: 24px; }
+    .wm-word { font-size: 21px; letter-spacing: 1.3px; } .wm-row { gap: 6px; } .wm-candles { width: 15px; height: 21px; } .wordmark { padding-bottom: 7px; }
     .scanner { width: 210px; }
     h1 .tag { font-size: 8.5px; padding: 2px 7px 2px 15px; }
     .sub { display: none; }
@@ -543,7 +589,110 @@
   .pulse-title b { font: 700 13.5px "Hind Siliguri", sans-serif; display: flex; align-items: center; gap: 7px; white-space: nowrap; }
   .pulse-title small { font: 600 10.5px "JetBrains Mono", monospace; color: var(--dim); letter-spacing: .5px; white-space: nowrap; }
   .pulse-title .hv { font: 700 10.5px "Hind Siliguri", sans-serif; color: #1b1300; background: linear-gradient(90deg, #ff9f43, var(--gold)); padding: 1px 8px; border-radius: 99px; animation: beat 1.6s infinite; white-space: nowrap; }
-  .sessions { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; min-width: 0; }
+  .sessions { flex: 1; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; min-width: 0; }
+  /* outside the signal hours / bank holiday (user: modern, clean, attractive) */
+  .hours-off { padding: 26px 12px; }
+  .ho-card { --c: 255, 201, 77; position: relative; width: min(600px, 100%); padding: 30px 26px 22px; border-radius: 24px; text-align: center;
+    display: flex; flex-direction: column; align-items: center; gap: 10px; overflow: hidden; isolation: isolate;
+    background: radial-gradient(120% 80% at 50% -10%, rgba(var(--c), .14), transparent 60%), linear-gradient(180deg, rgba(20, 28, 48, .92), rgba(10, 15, 27, .94));
+    border: 1px solid rgba(var(--c), .28); box-shadow: 0 20px 60px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .06); }
+  .ho-card.hol { --c: 255, 143, 67; }
+  .ho-card::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: .5;
+    background: linear-gradient(rgba(140, 160, 210, .05) 1px, transparent 1px) 0 0 / 100% 26px, linear-gradient(90deg, rgba(140, 160, 210, .05) 1px, transparent 1px) 0 0 / 26px 100%;
+    -webkit-mask: radial-gradient(80% 70% at 50% 30%, #000, transparent); mask: radial-gradient(80% 70% at 50% 30%, #000, transparent); }
+  .ho-orb { position: relative; width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center; font-size: 34px;
+    background: radial-gradient(circle, rgba(var(--c), .22), rgba(var(--c), .04) 70%); }
+  .ho-orb::before { content: ""; position: absolute; inset: -3px; border-radius: 50%; padding: 2px;
+    background: conic-gradient(rgba(var(--c), 1), transparent 35%, rgba(var(--c), .6) 60%, transparent 85%, rgba(var(--c), 1));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+    animation: logoSpin 5s linear infinite; }
+  .ho-orb span { animation: hoFloat 3s ease-in-out infinite; }
+  @keyframes hoFloat { 50% { transform: translateY(-4px); } }
+  .ho-kicker { font: 700 11px "JetBrains Mono", monospace; letter-spacing: 2.5px; color: rgb(var(--c)); display: flex; align-items: center; gap: 7px; }
+  .ho-kicker i { width: 6px; height: 6px; border-radius: 50%; background: rgb(var(--c)); box-shadow: 0 0 8px rgb(var(--c)); animation: pulse 1.4s infinite; }
+  .ho-title { margin: 0; font: 700 21px/1.35 "Hind Siliguri", sans-serif; color: #fff; }
+  .ho-hol { font-size: 13.5px; color: #ffd6b8; padding: 5px 14px; border-radius: 99px; background: rgba(var(--c), .12); border: 1px solid rgba(var(--c), .3); }
+  .ho-count { margin-top: 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .ho-count small { font-size: 12px; color: var(--dim); letter-spacing: .3px; }
+  /* flip-clock countdown (user: modern, classic, creative) */
+  .ho-clock { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0 4px; }
+  .fl-unit { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .fl-unit[hidden] { display: none; }
+  .fl-pair { display: flex; gap: 4px; perspective: 400px; }
+  .fl-d { position: relative; width: 44px; height: 60px; border-radius: 11px; display: grid; place-items: center;
+    font: 700 36px/1 "Hind Siliguri", sans-serif; color: #fff; text-shadow: 0 0 14px rgba(var(--c), .55);
+    background: linear-gradient(180deg, #222d4a 0%, #18213a 49.5%, #0f1628 50.5%, #141c32 100%);
+    border: 1px solid rgba(var(--c), .25); box-shadow: 0 8px 18px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .08); }
+  .fl-d::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(0, 0, 0, .55); box-shadow: 0 1px 0 rgba(255, 255, 255, .05); }
+  .fl-d::before { content: ""; position: absolute; left: -3px; top: calc(50% - 3px); width: 3px; height: 6px; border-radius: 0 2px 2px 0; background: rgba(var(--c), .5); }
+  .fl-d.flip { animation: flFlip .55s cubic-bezier(.3, 1.4, .5, 1); }
+  @keyframes flFlip { 0% { transform: rotateX(0); } 45% { transform: rotateX(-88deg); filter: brightness(1.6); } 100% { transform: rotateX(0); } }
+  .fl-unit small { font-size: 11px; color: var(--muted); letter-spacing: .5px; }
+  .fl-sep { font: 700 28px/60px "JetBrains Mono", monospace; color: rgba(var(--c), .8); animation: pulse 1s steps(2) infinite; }
+  .fl-unit.sec .fl-d { border-color: rgba(var(--c), .5); }
+  /* the 24 h day line: when signals run and where "now" is */
+  .ho-day { width: 100%; max-width: 440px; margin-top: 14px; }
+  .hd-track { position: relative; height: 8px; border-radius: 99px; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); }
+  .hd-zone { position: absolute; top: -1px; bottom: -1px; left: 58.333%; right: 0; border-radius: 99px;
+    background: linear-gradient(90deg, rgba(0, 224, 164, .55), rgba(0, 224, 164, .9)); box-shadow: 0 0 12px rgba(0, 224, 164, .45); }
+  .hd-now { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fff;
+    border: 3px solid rgb(var(--c)); box-shadow: 0 0 0 4px rgba(var(--c), .2), 0 0 14px rgba(var(--c), .8); transition: left 1s linear; }
+  .hd-tag { position: absolute; bottom: 14px; transform: translateX(-50%); white-space: nowrap; font: 700 10.5px "JetBrains Mono", monospace;
+    color: #0b0f1a; background: rgb(var(--c)); padding: 2px 7px; border-radius: 6px; }
+  .hd-tag::after { content: ""; position: absolute; left: 50%; bottom: -4px; margin-left: -4px; border: 4px solid transparent; border-bottom: 0; border-top-color: rgb(var(--c)); }
+  .hd-labels { position: relative; height: 16px; margin-top: 6px; font: 600 10.5px "JetBrains Mono", monospace; color: var(--dim); }
+  .hd-labels span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  .hd-labels .z { color: var(--up); }
+  .ho-when { font-size: 13px; color: var(--muted); }
+  .ho-when b { color: #fff; }
+  .ho-grid { margin-top: 12px; width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .ho-chip { padding: 11px 8px 10px; border-radius: 14px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line);
+    display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+  .ho-chip i { font-style: normal; font-size: 17px; }
+  .ho-chip b { font: 700 13.5px "Hind Siliguri", sans-serif; color: var(--up); white-space: nowrap; }
+  .ho-chip small { font-size: 11px; color: var(--dim); }
+  @media (max-width: 640px) { .ho-card { padding: 24px 14px 16px; border-radius: 20px; } .ho-title { font-size: 18px; }
+    .fl-d { width: 34px; height: 48px; font-size: 28px; border-radius: 9px; } .fl-pair { gap: 3px; } .ho-clock { gap: 5px; } .fl-sep { font-size: 22px; line-height: 48px; }
+    .ho-grid { gap: 6px; } .ho-chip { padding: 9px 4px; } .ho-chip b { font-size: 12px; } .ho-chip small { font-size: 10px; } }
+
+  /* red-news warning (user): 20 min before to 20 min after a high-impact event; signals keep coming */
+  .news-warn { --c: 255, 77, 109; position: relative; margin: 14px 0 6px; padding: 14px 16px 16px 18px; border-radius: 18px; overflow: hidden;
+    display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; isolation: isolate;
+    background: radial-gradient(90% 140% at 0% 50%, rgba(var(--c), .16), transparent 55%), linear-gradient(180deg, rgba(20, 28, 48, .92), rgba(10, 15, 27, .94));
+    border: 1px solid rgba(var(--c), .38); box-shadow: 0 12px 40px rgba(0, 0, 0, .35), 0 0 0 1px rgba(var(--c), .05), inset 0 1px 0 rgba(255, 255, 255, .05);
+    animation: nwIn .45s cubic-bezier(.2, 1.2, .4, 1); }
+  .news-warn::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(180deg, rgba(var(--c), 1), rgba(var(--c), .2)); box-shadow: 0 0 14px rgba(var(--c), .8); }
+  .news-warn[hidden] { display: none; }   /* display:grid above would otherwise show an empty box */
+  .news-warn.live { --c: 255, 201, 77; } .news-warn.ok { --c: 0, 224, 164; }
+  @keyframes nwIn { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
+  .nw-ic { position: relative; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; font-size: 22px;
+    background: rgba(var(--c), .14); border: 1px solid rgba(var(--c), .35); }
+  .news-warn:not(.ok) .nw-ic::after { content: ""; position: absolute; inset: -1px; border-radius: 14px; border: 2px solid rgba(var(--c), .7); animation: nwRing 1.8s ease-out infinite; }
+  @keyframes nwRing { from { transform: scale(1); opacity: .9; } to { transform: scale(1.45); opacity: 0; } }
+  .nw-tag { display: inline-flex; align-items: center; gap: 6px; font: 700 10.5px "JetBrains Mono", monospace; letter-spacing: 1.8px; color: rgb(var(--c)); }
+  .nw-tag i { width: 6px; height: 6px; border-radius: 50%; background: rgb(var(--c)); box-shadow: 0 0 8px rgb(var(--c)); animation: pulse 1.2s infinite; }
+  .nw-title { font: 700 16px/1.4 "Hind Siliguri", sans-serif; color: #fff; margin-top: 2px; }
+  .nw-title b { color: rgb(var(--c)); }
+  .nw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .nw-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #c9d1e6; padding: 3px 9px 3px 4px; border-radius: 99px;
+    background: rgba(255, 255, 255, .04); border: 1px solid var(--line); white-space: nowrap; }
+  .nw-chip em { font: 700 10.5px "JetBrains Mono", monospace; font-style: normal; padding: 1px 6px; border-radius: 99px; background: rgba(255, 77, 109, .9); color: #fff; }
+  .nw-steps { display: flex; align-items: center; gap: 6px; margin-top: 9px; font: 600 11px "JetBrains Mono", monospace; color: var(--dim); flex-wrap: wrap; }
+  .nw-steps span { padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); white-space: nowrap; }
+  .nw-steps span.on { color: #0b0f1a; background: rgb(var(--c)); border-color: transparent; box-shadow: 0 0 12px rgba(var(--c), .5); }
+  .nw-steps s { text-decoration: none; opacity: .5; }
+  .nw-timer { position: relative; width: 76px; height: 76px; flex: none; display: grid; place-items: center; }
+  .nw-timer svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+  .nw-timer circle { fill: none; stroke-width: 5; }
+  .nw-timer .trk { stroke: rgba(255, 255, 255, .07); }
+  .nw-timer .bar { stroke: rgb(var(--c)); stroke-linecap: round; stroke-dasharray: 201; filter: drop-shadow(0 0 4px rgba(var(--c), .8)); transition: stroke-dashoffset 1s linear; }
+  .nw-timer b { font: 700 16px "JetBrains Mono", monospace; color: #fff; line-height: 1; }
+  .nw-timer small { display: block; font-size: 9.5px; color: var(--dim); margin-top: 3px; text-align: center; }
+  @media (max-width: 640px) { .news-warn { grid-template-columns: 1fr auto; gap: 10px; padding: 12px 12px 13px 14px; }
+    .nw-ic { display: none; } .nw-title { font-size: 14px; } .nw-timer { width: 64px; height: 64px; } .nw-timer b { font-size: 13.5px; }
+    .nw-chip { font-size: 11px; } .nw-steps { font-size: 10px; } }
+  .ho-next { margin-top: 4px; font-size: 13.5px; padding: 6px 14px; border-radius: 99px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line); }
+  .ho-next b { color: var(--gold); }
   .ses { position: relative; padding: 8px 11px 9px; border-radius: 12px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line); overflow: hidden; min-width: 0; }
   .ses.open { background: linear-gradient(135deg, rgba(0, 224, 164, .10), rgba(255, 255, 255, .02)); border-color: rgba(0, 224, 164, .32); }
   .ses-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
@@ -581,7 +730,7 @@
   @media (max-width: 640px) {
     .tape-lbl { font-size: 9.5px; padding: 0 12px 0 9px; letter-spacing: 1px; }
     .pulse { margin-top: 10px; flex-direction: column; gap: 6px; padding: 7px; border-radius: 14px; }
-    .pulse-title { flex-direction: row; align-items: center; justify-content: space-between; border-right: 0; padding: 0 4px; }
+    .pulse-title { flex-direction: row; align-items: center; justify-content: space-between; border-right: 0; padding: 0 4px; flex-wrap: wrap; gap: 3px 10px; }
     .sessions { gap: 6px; }
     .ses { padding: 6px 9px 7px; }
     .ses-name { font-size: 12px; } .ses-time { font-size: 10px; margin-top: 1px; } .ses-left { display: none; }
@@ -789,7 +938,7 @@
   </header>
 
   <div class="panel pulse">
-    <div class="pulse-title"><b>🌍 মার্কেট সেশন <span class="hv" id="hv" hidden>🔥 হাই ভলিউম</span></b><small>FOREX · বাংলাদেশ সময়</small></div>
+    <div class="pulse-title"><b>🌍 মার্কেট সেশন <span class="hv" id="hv" hidden>🔥 হাই ভলিউম</span></b><small>সিগন্যাল: ২PM – ১২AM · সোম–শুক্র</small></div>
     <div class="sessions" id="sessions"></div>
   </div>
 
@@ -802,12 +951,14 @@
         <button data-v="4" class="on">৪★ ও ৫★</button>
         <button data-v="5">শুধু ৫★</button>
       </div>
+      <button class="btn inst-btn" id="install-btn" hidden title="ফোন বা কম্পিউটারে অ্যাপ হিসেবে যোগ করুন">⬇️ অ্যাপ ইনস্টল</button>
       <button class="btn" id="notify-btn" title="ওয়েবসাইট মিনিমাইজ থাকলেও নতুন ৪★/৫★ সিগন্যালের নোটিফিকেশন">📲 নোটিফিকেশন</button>
       <button class="btn" id="sound-btn" title="নতুন ৪★+ সিগন্যালে শব্দ">🔔 শব্দ: বন্ধ</button>
       <button class="btn" id="refresh-btn"><span>↻</span> রিফ্রেশ</button>
     </div>
   </div>
 
+  <div class="news-warn" id="news-warn" hidden></div>
   <div class="snd-unlock" id="snd-unlock">🔥 সুপার সিগন্যালের শব্দ চালু রাখতে স্ক্রিনে একবার ট্যাপ করুন</div>
   <div class="cards" id="cards">
     <div class="empty scan-empty"></div>
@@ -827,6 +978,21 @@
 </div>
 
 
+<div class="inst-bar" id="inst-bar" hidden>
+  <img src="icon-192.png" alt="" width="46" height="46">
+  <div class="ib-t"><b>Trader Sadnan অ্যাপ</b><small>এক ক্লিকে হোম স্ক্রিনে যোগ করুন</small></div>
+  <button class="ib-go" id="inst-go">ইনস্টল</button><button class="ib-x" id="inst-x" aria-label="বন্ধ">✕</button>
+</div>
+<div class="inst-modal" id="inst-modal" hidden>
+  <div class="im-card">
+    <img src="icon-192.png" alt="" width="64" height="64">
+    <h3>Trader Sadnan অ্যাপ হিসেবে যোগ করুন</h3>
+    <p>হোম স্ক্রিন থেকে এক ট্যাপে খুলবে — অ্যাপের মতো, ঠিকানা-বার ছাড়া</p>
+    <ul class="im-steps" id="im-steps"></ul>
+    <div class="im-note" id="im-note" hidden></div>
+    <button class="btn" id="im-close">ঠিক আছে</button>
+  </div>
+</div>
 <script>
 const BN = s => String(s).replace(/\d/g, d => "০১২৩৪৫৬৭৮৯"[d]);
 const TF_LABEL = { "1d": "1D", "4h": "4H", "1h": "1H", "15m": "15m", "5m": "5m", "1m": "1m" };
@@ -1200,7 +1366,7 @@ function resTile(label, s, payout) {
     <div>
       <div class="tt">${label}</div>
       <div class="nums"><span class="w"><b>${BN(s.win)}</b>WIN</span><span class="w"><b>${BN(s.mtgWin)}</b>MTG WIN</span><span class="l"><b>${BN(s.mtgLoss)}</b>MTG LOSS</span>${s.draw + s.mtgDraw ? `<span class="d"><b>${BN(s.draw + s.mtgDraw)}</b>ড্র</span>` : ""}</div>
-      <div class="be">MTG সহ লাভের জন্য দরকার ~${BN(Math.round(beMtg * 100))}% জয় · MTG ছাড়া ~${BN(Math.round(be * 100))}%${s.mtgPending ? ` · ${BN(s.mtgPending)}টা MTG পেন্ডিং` : ""}</div>
+      ${s.mtgPending ? `<div class="be">${BN(s.mtgPending)}টা MTG পেন্ডিং</div>` : ""}
     </div></div>`;
 }
 
@@ -1305,6 +1471,69 @@ function showScanner(msg) {
   }
   $("scan-msg").innerHTML = msg;
 }
+/* outside the signal hours (user): Mon-Fri, 2 PM - 12 AM Bangladesh time, London + New York only */
+const BN_DAY = ["রবিবার", "সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার"];
+let closedNext = null;   // when the next signal window opens (unix), for the live countdown
+function showClosed(h, now) {
+  const box = $("cards");
+  if (!box.querySelector(".hours-off")) {
+    box.innerHTML = `<div class="empty hours-off"><div class="ho-card" id="ho-card">
+      <div class="ho-orb"><span id="ho-ic">⏰</span></div>
+      <div class="ho-kicker"><i></i><span id="ho-kicker">MARKET CLOSED</span></div>
+      <h3 class="ho-title" id="ho-title">এখন সিগন্যাল দেওয়া হচ্ছে না</h3>
+      <div class="ho-hol" id="ho-hol" hidden></div>
+      <div class="ho-count"><small>পরের সিগন্যাল শুরু হতে বাকি</small>
+        <div class="ho-clock" id="ho-clock">
+          <div class="fl-unit" id="fl-dd" hidden><div class="fl-pair"><b class="fl-d">০</b></div><small>দিন</small></div>
+          <span class="fl-sep" id="fl-dsep" hidden>:</span>
+          <div class="fl-unit"><div class="fl-pair"><b class="fl-d">০</b><b class="fl-d">০</b></div><small>ঘণ্টা</small></div><span class="fl-sep">:</span>
+          <div class="fl-unit"><div class="fl-pair"><b class="fl-d">০</b><b class="fl-d">০</b></div><small>মিনিট</small></div><span class="fl-sep">:</span>
+          <div class="fl-unit sec"><div class="fl-pair"><b class="fl-d">০</b><b class="fl-d">০</b></div><small>সেকেন্ড</small></div>
+        </div><div class="ho-when" id="ho-when"></div></div>
+      <div class="ho-day"><div class="hd-labels" style="height:22px"><span class="hd-tag" id="hd-tag" style="bottom:2px">এখন</span></div>
+        <div class="hd-track"><i class="hd-zone"></i><i class="hd-now" id="hd-now"></i></div>
+        <div class="hd-labels"><span style="left:0;transform:none">১২AM</span><span style="left:25%">৬AM</span><span style="left:50%">১২PM</span><span class="z" style="left:58.333%">২PM</span><span style="left:75%">৬PM</span><span class="z" style="right:0;left:auto;transform:none">১২AM</span></div></div>
+      <div class="ho-grid">
+        <div class="ho-chip"><i>⏰</i><b>২PM – ১২AM</b><small>বাংলাদেশ সময়</small></div>
+        <div class="ho-chip"><i>🌍</i><b>লন্ডন + নিউ ইয়র্ক</b><small>শুধু এই দুই সেশন</small></div>
+        <div class="ho-chip"><i>📅</i><b>সোম – শুক্র</b><small>শনি ও রবি অফ ডে</small></div>
+      </div></div></div>`;
+  }
+  const hol = h.holiday;   // a London / New York bank holiday on Forex Factory (user)
+  $("ho-card").classList.toggle("hol", !!hol);
+  $("ho-ic").textContent = hol ? "🏖️" : "🌙";
+  $("ho-kicker").textContent = hol ? "BANK HOLIDAY · MARKET OFF" : "MARKET CLOSED";
+  $("ho-title").textContent = hol ? "আজ ব্যাংক হলিডে — আজ মার্কেট অফ" : "এখন সিগন্যাল দেওয়া হচ্ছে না";
+  $("ho-hol").hidden = !hol;
+  if (hol) $("ho-hol").textContent = hol.why[0] === "manual" ? "আজ কোনো সিগন্যাল দেওয়া হবে না"
+    : `Forex Factory অনুযায়ী আজ ${hol.sessions.join(" ও ")} ছুটি · আজ কোনো সিগন্যাল নেই`;
+  closedNext = h.nextOpen || null;
+  if (closedNext) {
+    const bdDay = new Date(closedNext * 1000 + 6 * 3600000).getUTCDay(), today = new Date(now * 1000 + 6 * 3600000).getUTCDay();
+    const when = bdDay === today ? "আজ" : (bdDay === (today + 1) % 7 ? "আগামীকাল" : BN_DAY[bdDay]);
+    $("ho-when").innerHTML = `<b>${when}</b> · দুপুর ২:০০ (বাংলাদেশ সময়)`;
+  }
+  tickClosed();
+}
+function tickClosed() {
+  const el = $("ho-clock");
+  if (!el || !closedNext) return;
+  const now = Date.now() / 1000 + clockSkew;
+  const s = Math.max(0, Math.round(closedNext - now));
+  const d = Math.floor(s / 86400), p = n => String(n).padStart(2, "0");
+  $("fl-dd").hidden = $("fl-dsep").hidden = !d;
+  const digits = (String(Math.min(d, 9)) + p(Math.floor(s % 86400 / 3600)) + p(Math.floor(s % 3600 / 60)) + p(s % 60)).split("");
+  el.querySelectorAll(".fl-d").forEach((t, i) => {   // flip a tile only when its digit changes
+    const v = BN(digits[i]);
+    if (t.textContent !== v) { t.textContent = v; t.classList.remove("flip"); void t.offsetWidth; t.classList.add("flip"); }
+  });
+  // where "now" is on the 24 h Bangladesh day line
+  const bd = new Date(now * 1000 + 6 * 3600000), frac = (bd.getUTCHours() * 3600 + bd.getUTCMinutes() * 60 + bd.getUTCSeconds()) / 86400;
+  const pct = (frac * 100).toFixed(2) + "%";
+  $("hd-now").style.left = pct; $("hd-tag").style.left = (Math.min(.9, Math.max(.1, frac)) * 100).toFixed(2) + "%";   // tag kept inside the card
+  $("hd-tag").textContent = "এখন " + BN(new Date(now * 1000).toLocaleTimeString("en-US", { timeZone: "Asia/Dhaka", hour: "numeric", minute: "2-digit", hour12: true }));
+}
+setInterval(tickClosed, 1000);
 let scanIdx = 0;
 function scanTick() {
   const el = $("scan-now");
@@ -1322,88 +1551,43 @@ function scanTick() {
 }
 setInterval(scanTick, 900);
 
-/* ---------- "TRADER SADNAN" drawn with candlesticks ---------- */
-const GLYPHS = {
-  T: ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
-  R: ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"],
-  A: [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
-  D: ["####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."],
-  E: ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
-  S: [".####", "#....", "#....", ".###.", "....#", "....#", "####."],
-  N: ["#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"],
-};
-function buildWordmark(text) {
-  const U = 10, TOP = 7;   // one grid cell, room above for wicks
-  const cols = [];         // [{on: bool[7], word}]
-  let word = 0;
-  for (const ch of text) {
-    if (ch === " ") { cols.push(null, null, null); word++; continue; }
-    const g = GLYPHS[ch];
-    for (let c = 0; c < 5; c++) cols.push({ on: g.map(row => row[c] === "#"), word });
-    cols.push(null);
-  }
-  let seed = 7;
-  const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
-  let bodies = "", wicks = "", clip = "", n = 0;
-  cols.forEach((col, ci) => {
-    if (!col) return;
-    for (let r = 0; r < 7; r++) {
-      if (!col.on[r] || (r && col.on[r - 1])) continue;
-      let len = 1;
-      while (r + len < 7 && col.on[r + len]) len++;
-      const x = ci * U + U * .16, w = U * .68, y = TOP + r * U + 1, h = len * U - 2, cx = x + w / 2;
-      const red = rnd() < (col.word ? .1 : .14);
-      const fill = col.word ? (red ? "#ff4d6d" : "url(#wmGold)") : (red ? "#ff4d6d" : "url(#wmGreen)");
-      const d = `animation-delay:${(ci * 14 + rnd() * 80).toFixed(0)}ms`;
-      const wc = red ? "var(--down,#ff4d6d)" : col.word ? "var(--wm4,#ffc94d)" : "var(--wm2,#00e0a4)";
-      wicks += `<line class="wm-c" style="${d};stroke:${wc}" x1="${cx}" x2="${cx}" y1="${y - 3.5}" y2="${y + h + 3.5}" stroke-width="1.4" opacity=".75"/>`;
-      bodies += `<rect class="wm-c wm-b" style="${d}${red ? ";fill:var(--down,#ff4d6d)" : ""}" x="${x}" y="${y}" width="${w}" height="${h}" rx="1.6" fill="${fill}"/>`;
-      clip += `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`;
-      n++;
-    }
-  });
-  const W = cols.length * U + 18, H = TOP * 2 + 7 * U;
-  const lx = cols.length * U + 6;   // the running candle after the name
-  const live = `<line x1="${lx + 3.5}" x2="${lx + 3.5}" y1="${TOP + 10}" y2="${TOP + 7 * U + 3}" style="stroke:var(--up,#00e0a4)" stroke-width="1.4" opacity=".6"/>` +
-    `<rect class="wm-live" x="${lx}" y="${TOP + 22}" width="7" height="${7 * U - 22}" rx="1.6" style="fill:var(--up,#00e0a4)"/>`;
-  // a rising market line through the name: zig-zag from bottom left to the live candle's top
-  const pts = [], steps = Math.max(6, Math.round(cols.length / 7));
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps, zig = i % 2 ? -1 : 1;
-    const y = TOP + 7 * U - 6 - t * (7 * U - 20) + (i && i < steps ? zig * (4 + rnd() * 4) : 0);
-    pts.push([t * (lx + 3.5), Math.max(TOP - 2, Math.min(TOP + 7 * U + 2, y))]);
-  }
-  let path = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+/* ---------- "TRADER SADNAN" as a trading-channel wordmark ---------- */
+function buildWordmark() {
+  const letters = (w, d0) => [...w].map((c, i) => `<span style="animation-delay:${d0 + i * 45}ms">${c}</span>`).join("");
+  // a mini candle chart between the words: small red, green, then a tall live green candle
+  const candles = `<svg class="wm-candles" viewBox="0 0 22 29" aria-hidden="true">
+      <line x1="3" x2="3" y1="13" y2="27" stroke="#ff4d6d" stroke-width="1.2" style="animation-delay:300ms"/>
+      <rect class="wm-b" x="1" y="16" width="4" height="8" rx="1" fill="#ff4d6d" style="animation-delay:300ms"/>
+      <line x1="11" x2="11" y1="7" y2="26" stroke="#00e0a4" stroke-width="1.2" style="animation-delay:400ms"/>
+      <rect class="wm-b" x="9" y="10" width="4" height="13" rx="1" fill="#00e0a4" style="animation-delay:400ms"/>
+      <line x1="19" x2="19" y1="0" y2="24" stroke="#7dffd8" stroke-width="1.2" style="animation-delay:500ms"/>
+      <rect class="wm-b wm-live" x="17" y="3" width="4" height="18" rx="1" fill="url(#wmCandle)"/>
+      <defs><linearGradient id="wmCandle" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dffd8"/><stop offset="1" stop-color="#00b386"/></linearGradient></defs>
+    </svg>`;
+  // a rising price line under the whole name, ending in a live dot
+  const W = 300, pts = [[0, 10], [30, 9], [55, 10.5], [85, 7.5], [115, 8.5], [150, 5.5], [180, 6.5], [215, 3.5], [245, 4.5], [275, 1.5], [300, 0.5]];
+  let path = `M${pts[0][0]},${pts[0][1]}`;
   for (let i = 1; i < pts.length; i++) {
     const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], mx = (x0 + x1) / 2;
-    path += ` C${mx.toFixed(1)},${y0.toFixed(1)} ${mx.toFixed(1)},${y1.toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`;
+    path += ` C${mx},${y0} ${mx},${y1} ${x1},${y1}`;
   }
-  const [ex, ey] = pts[pts.length - 1], base = TOP + 7 * U + 4;
-  const grid = [0, 1, 2, 3].map(k => `<line x1="0" x2="${lx + 12}" y1="${TOP + k * 7 * U / 3}" y2="${TOP + k * 7 * U / 3}"/>`).join("");
-  const chart = `<g class="wm-grid">${grid}</g>` +
-    `<path class="wm-area" d="${path} L${ex.toFixed(1)},${base} L0,${base} Z" fill="url(#wmArea)"/>` +
-    `<path class="wm-trend" pathLength="1" d="${path}"/>`;
-  const flow = `<path class="wm-flow" pathLength="1" d="${path}"/>` +
-    `<circle class="wm-ripple" cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="3" fill="none" style="stroke:var(--wm1,#7dffd8)" stroke-width="1.2"/>` +
-    `<circle class="wm-dot" cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="3.4" style="fill:var(--wm1,#7dffd8)"/>`;
-  $("wordmark").innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="--wm-w:${W + 40}px">
-    <defs>
-      <linearGradient id="wmGreen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--wm1,#7dffd8)"/><stop offset="1" style="stop-color:var(--wm2,#00b386)"/></linearGradient>
-      <linearGradient id="wmGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--wm3,#fff1b8)"/><stop offset=".5" style="stop-color:var(--wm4,#ffc94d)"/><stop offset="1" style="stop-color:var(--wm5,#e09b1a)"/></linearGradient>
-      <linearGradient id="wmShine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-      <linearGradient id="wmTrend" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:var(--wm2,#00b386);stop-opacity:.25"/><stop offset=".55" style="stop-color:var(--wm2,#00b386)"/><stop offset="1" style="stop-color:var(--wm1,#7dffd8)"/></linearGradient>
-      <linearGradient id="wmArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--wm2,#00b386);stop-opacity:.22"/><stop offset="1" style="stop-color:var(--wm2,#00b386);stop-opacity:0"/></linearGradient>
-      <clipPath id="wmClip">${clip}</clipPath>
-    </defs>
-    ${chart}${wicks}${bodies}
-    <g clip-path="url(#wmClip)"><g transform="skewX(-20)"><rect class="wm-sheen" x="0" y="0" width="90" height="${H}" fill="url(#wmShine)"/></g></g>
-    ${live}${flow}</svg>`;
+  const line = `<svg class="wm-line" viewBox="0 0 ${W} 12" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="wmTrend" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#00b386" stop-opacity="0"/><stop offset=".35" stop-color="#00b386"/><stop offset=".8" stop-color="#7dffd8"/><stop offset="1" stop-color="#ffc94d"/></linearGradient>
+        <linearGradient id="wmArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#00e0a4" stop-opacity=".22"/><stop offset="1" stop-color="#00e0a4" stop-opacity="0"/></linearGradient>
+      </defs>
+      <path class="wm-area" d="${path} L${W},12 L0,12 Z" fill="url(#wmArea)"/>
+      <path class="wm-trend" pathLength="1" d="${path}" vector-effect="non-scaling-stroke"/>
+      <path class="wm-flow" pathLength="1" d="${path}" vector-effect="non-scaling-stroke"/>
+    </svg>`;
+  $("wordmark").innerHTML = `<span class="wm-row"><span class="wm-word wm-trader">${letters("TRADER", 0)}</span>${candles}` +
+    `<span class="wm-word wm-sadnan">SADNAN</span></span>${line}<i class="wm-pt wm-ripple"></i><i class="wm-pt wm-dot"></i>`;
 }
-buildWordmark("TRADER SADNAN");
+buildWordmark();
 $("logo-box").addEventListener("click", () => {
   const b = $("logo-box"); b.classList.remove("clash"); void b.offsetWidth; b.classList.add("clash");
   setTimeout(() => b.classList.remove("clash"), 600);
-  buildWordmark("TRADER SADNAN");
+  buildWordmark();
 });
 /* live ticks: a random candle of the name flashes now and then, like a price update */
 if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setInterval(() => {
@@ -1445,10 +1629,12 @@ function render(data) {
 
   if (shown.length) {
     $("cards").innerHTML = shown.map((r, i) => cardHtml(r, i, data, fresh.has(r.lock.id) ? "new" : firstLoad ? "enter" : "")).join("");
+  } else if (data.hours && !data.hours.open) {
+    showClosed(data.hours, data.serverTime);
   } else {
     showScanner(allStale && !data.pairs.some(r => r.market === "otc" && !r.stale)
       ? "মার্কেট এখন বন্ধ — সোমবার আবার স্ক্যান শুরু হবে।"
-      : "প্রতি মিনিটের শেষ ১০ সেকেন্ডে পরের মিনিটের সিগন্যাল আসবে।<br>আপনার লজিক + ৩টা বলিঞ্জার লজিক স্ক্যান হচ্ছে — ৩টা বলিঞ্জার একসাথে মিললে 🔥 সুপার সিগন্যাল।");
+      : "প্রতি মিনিটের শেষ ১০ সেকেন্ডে পরের মিনিটের সিগন্যাল আসবে।");
   }
   tickLocks();
 
@@ -1475,7 +1661,7 @@ async function load() {
     const res = await fetch("/api/signals", { cache: "no-store" });
     const data = await res.json();
     if (data.error) throw new Error(data.error);
-    lastData = data;
+    lastData = demoData(data);
     clockSkew = (Number(res.headers.get("X-Now")) || data.serverTime) - Date.now() / 1000;
     render(data);
   } catch (e) {
@@ -1645,9 +1831,7 @@ function tickLocks() {
 setInterval(tickLocks, 250);
 
 /* ---------- market sessions (each city's own clock, so summer time is handled) ---------- */
-const SESSIONS = [
-  { name: "সিডনি", tz: "Australia/Sydney", open: 7, close: 16 },
-  { name: "টোকিও", tz: "Asia/Tokyo", open: 9, close: 18 },
+const SESSIONS = [   // user (2026-12-22): this site trades London + New York only
   { name: "লন্ডন", tz: "Europe/London", open: 8, close: 17 },
   { name: "নিউ ইয়র্ক", tz: "America/New_York", open: 8, close: 17 },
 ];
@@ -1668,7 +1852,7 @@ function forexClosed(d) {   // weekend: Friday 17:00 to Sunday 17:00 New York ti
   return o.weekday === "Sat" || (o.weekday === "Fri" && h >= 17) || (o.weekday === "Sun" && h < 17);
 }
 function renderSessions() {
-  const now = new Date(Date.now() + clockSkew), weekend = forexClosed(now);
+  const now = new Date(Date.now() + clockSkew * 1000), weekend = forexClosed(now);
   const isOpen = [];
   const html = SESSIONS.map(s => {
     const off = zoneOffsetMs(s.tz, now), local = now.getTime() + off;
@@ -1685,16 +1869,132 @@ function renderSessions() {
       <div class="ses-time">${sesHM(start)} – ${sesHM(end)}</div><div class="ses-left">${left}</div><span class="ses-bar" style="width:${pct.toFixed(1)}%"></span></div>`;
   }).join("");
   $("sessions").innerHTML = html;
-  $("hv").hidden = !(isOpen[2] && isOpen[3]);   // London + New York together = busiest hours
+  $("hv").hidden = !(isOpen[0] && isOpen[1]);   // London + New York together = busiest hours
 }
 renderSessions();
 setInterval(renderSessions, 20000);
+
+/* ---------- red news warning (Forex Factory high impact; user, 2026-12-22) ----------
+   20 min before: "X minutes to the news - do not take signals now"; during the 20 min after:
+   "the news ends at HH:MM"; then for 5 min "news over - take signals again". Signals keep coming. */
+const NEWS_BEFORE = 20 * 60, NEWS_AFTER = 20 * 60, NEWS_OK = 5 * 60;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+/* demo (for the owner to preview): ?demo=news cycles the 3 news states every 6 s,
+   ?demo=holiday shows the bank-holiday page, ?demo=closed the outside-hours page */
+const DEMO = new URLSearchParams(location.search).get("demo");
+function demoData(data) {
+  if (!DEMO) return data;
+  const now = data.serverTime;
+  if (DEMO === "holiday" || DEMO === "closed") {
+    data.locked = [];
+    data.hours = { open: false, nextOpen: Math.floor(now / 60) * 60 + (DEMO === "holiday" ? 3 * 86400 : 17 * 3600),
+      holiday: DEMO === "holiday" ? { why: ["GBP Bank Holiday", "USD Bank Holiday"], sessions: ["লন্ডন", "নিউ ইয়র্ক"] } : null };
+  }
+  return data;
+}
+function renderNews() {
+  const box = $("news-warn");
+  let list = (lastData && lastData.news) || [];
+  const now = Date.now() / 1000 + clockSkew;
+  if (DEMO === "news") {   // news at a moment that moves so all 3 states show in turn
+    const phase = Math.floor(Date.now() / 6000) % 3, t = Math.floor(now / 60) * 60 + [13 * 60, -5 * 60, -21 * 60][phase];
+    list = [{ t, cur: "USD", title: "Core PCE Price Index m/m" }, { t, cur: "USD", title: "Final GDP q/q" }, { t, cur: "CAD", title: "GDP m/m" }];
+  }
+  const groups = {};   // news at the same moment are shown together
+  list.forEach(n => (groups[n.t] = groups[n.t] || []).push(n));
+  const times = Object.keys(groups).map(Number).sort((a, b) => a - b);
+  const at = t => sesHM(t * 1000);
+  const soon = times.find(t => now >= t - NEWS_BEFORE && now < t);
+  const during = times.filter(t => now >= t && now < t + NEWS_AFTER).pop();
+  const done = times.filter(t => now >= t + NEWS_AFTER && now < t + NEWS_AFTER + NEWS_OK).pop();
+  const t0 = soon ?? during ?? done;
+  const state = soon !== undefined ? "warn" : during !== undefined ? "live" : done !== undefined ? "ok" : "";
+  box.hidden = !state;
+  if (!state) { box._key = ""; return; }
+  // end of the current step and its length, for the countdown ring
+  const [end, len] = state === "warn" ? [t0, NEWS_BEFORE] : state === "live" ? [t0 + NEWS_AFTER, NEWS_AFTER] : [t0 + NEWS_AFTER + NEWS_OK, NEWS_OK];
+  const key = state + t0;
+  if (box._key !== key) {   // build once per state; the timer below updates every second
+    box._key = key;
+    box.className = "news-warn " + state;
+    const chips = groups[t0].map(n => `<span class="nw-chip"><em>${esc(n.cur)}</em>${esc(n.title)}</span>`).join("");
+    const steps = `<div class="nw-steps"><span class="${state === "warn" ? "on" : ""}">⚠ ${at(t0 - NEWS_BEFORE)}</span><s>›</s>` +
+      `<span class="${state === "live" ? "on" : ""}">📰 ${at(t0)}</span><s>›</s><span class="${state === "ok" ? "on" : ""}">✓ ${at(t0 + NEWS_AFTER)}</span></div>`;
+    const head = {
+      warn: ["⚠️", "HIGH IMPACT NEWS", `<b><span id="nw-min"></span> মিনিট পরে</b> রেড নিউজ — এখন কোনো সিগন্যাল নেবেন না`],
+      live: ["📰", "NEWS LIVE", `নিউজ চলছে — <b>${at(t0 + NEWS_AFTER)}</b>-এ শেষ হবে, তার আগে সিগন্যাল নেবেন না`],
+      ok:   ["✅", "ALL CLEAR", `<b>নিউজ শেষ</b> — ঠিক আছে, এখন আবার সিগন্যাল নিতে পারেন`],
+    }[state];
+    box.innerHTML = `<div class="nw-ic">${head[0]}</div>
+      <div><div class="nw-tag"><i></i>${head[1]}</div><div class="nw-title">${head[2]}</div>
+        ${state === "ok" ? "" : `<div class="nw-chips">${chips}</div>`}${steps}</div>
+      <div class="nw-timer"><svg viewBox="0 0 76 76"><circle class="trk" cx="38" cy="38" r="32"/><circle class="bar" cx="38" cy="38" r="32"/></svg>
+        <div><b id="nw-clock">--:--</b><small>${state === "ok" ? "" : "বাকি"}</small></div></div>`;
+  }
+  const left = Math.max(0, end - now);
+  $("nw-clock").textContent = BN(`${String(Math.floor(left / 60)).padStart(2, "0")}:${String(Math.floor(left % 60)).padStart(2, "0")}`);
+  if ($("nw-min")) $("nw-min").textContent = BN(Math.max(1, Math.ceil(left / 60)));
+  box.querySelector(".bar").style.strokeDashoffset = (201 * (1 - left / len)).toFixed(1);
+}
+setInterval(renderNews, 1000);
+if (DEMO === "news") setTimeout(() => $("news-warn").scrollIntoView({ behavior: "smooth", block: "center" }), 2500);   // demo: bring the banner into view
+
+/* ---------- install as an app (user, 2026-12-22) ----------
+   Android / desktop Chrome & Edge: the browser's own install box opens with one tap.
+   iPhone / iPad: Apple allows no button, so a short guide shows the 3 taps (Share > Add to Home Screen). */
+(function installApp() {
+  let prompt = null;
+  const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const ua = navigator.userAgent;
+  const ios = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const inApp = /FBAN|FBAV|Instagram|Telegram|Line\/|wv\)/i.test(ua);   // in-app browsers cannot install
+  const mobile = matchMedia("(max-width: 900px)").matches;
+  const DISMISS = "ts-install-dismissed";
+  if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+  function offer() {
+    if (standalone()) return;
+    $("install-btn").hidden = false;
+    const last = +localStorage.getItem(DISMISS) || 0;
+    if (mobile && Date.now() - last > 3 * 86400000) setTimeout(() => { if (!standalone()) $("inst-bar").hidden = false; }, 3500);
+  }
+  function done() { $("install-btn").hidden = true; $("inst-bar").hidden = true; }
+  function guide() {
+    const steps = ios
+      ? [["নিচের (বা উপরের) <b>Share</b> বাটনে ট্যাপ করুন", "⬆️"], ["তালিকা থেকে <b>Add to Home Screen</b> বাছুন", "➕"], ["উপরে ডানে <b>Add</b> চাপুন — হয়ে গেল!", "✓"]]
+      : [["ব্রাউজারের উপরে ডানে <b>⋮</b> মেনুতে ট্যাপ করুন", "⋮"], ["<b>Install app</b> বা <b>Add to Home screen</b> বাছুন", "➕"], ["<b>Install</b> চাপুন — হয়ে গেল!", "✓"]];
+    $("im-steps").innerHTML = steps.map((st, i) => `<li><i>${BN(i + 1)}</i><span>${st[0]}</span></li>`).join("");
+    const note = inApp ? "⚠️ Telegram / Facebook-এর ভেতরের ব্রাউজার থেকে ইনস্টল হয় না — আগে লিংকটা " + (ios ? "Safari" : "Chrome") + "-এ খুলুন।"
+      : ios && !/Safari/i.test(ua) ? "⚠️ iPhone-এ শুধু Safari থেকেই হোম স্ক্রিনে যোগ করা যায়।" : "";
+    $("im-note").hidden = !note; $("im-note").textContent = note;
+    $("inst-modal").hidden = false;
+  }
+  async function install() {
+    if (prompt) {   // one tap: the browser's own install box
+      prompt.prompt();
+      const { outcome } = await prompt.userChoice.catch(() => ({}));
+      prompt = null;
+      if (outcome === "accepted") done();
+      return;
+    }
+    guide();
+  }
+  addEventListener("beforeinstallprompt", e => { e.preventDefault(); prompt = e; offer(); });
+  addEventListener("appinstalled", () => { prompt = null; done(); });
+  $("install-btn").addEventListener("click", install);
+  $("inst-go").addEventListener("click", () => { $("inst-bar").hidden = true; install(); });
+  $("inst-x").addEventListener("click", () => { $("inst-bar").hidden = true; localStorage.setItem(DISMISS, Date.now()); });
+  $("im-close").addEventListener("click", () => { $("inst-modal").hidden = true; });
+  $("inst-modal").addEventListener("click", e => { if (e.target === $("inst-modal")) $("inst-modal").hidden = true; });
+  if (ios || inApp) offer();   // no install event there: offer the guide
+})();
 
 /* ---------- live candlestick chart behind the page (decoration, not market data) ---------- */
 (function chartBackdrop() {
   const cv = $("bgchart"), ctx = cv.getContext("2d");
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const GAP = 16, BAR_MS = 2600;
+  let GAP = 16;
+  const BAR_MS = 2600;
   let W = 0, H = 0, dpr = 1, bars = [], price = 100, drift = 0, lo = 0, hi = 0, barStart = performance.now(), last = 0;
   const step = () => {   // random walk with slowly changing trend
     if (Math.random() < .04) drift = (Math.random() - .5) * .18;
@@ -1718,6 +2018,7 @@ setInterval(renderSessions, 20000);
   function resize() {
     dpr = Math.min(2, devicePixelRatio || 1);
     W = innerWidth; H = innerHeight;
+    GAP = W < 640 ? 11 : 16;   // phones: thinner candles, so the chart keeps its look on a narrow screen
     cv.width = W * dpr; cv.height = H * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (bars.length < Math.ceil(W / GAP) + 3) seed();
@@ -1736,7 +2037,10 @@ setInterval(renderSessions, 20000);
     // smooth price scale
     const tLo = Math.min(...bars.map(b => b.l)), tHi = Math.max(...bars.map(b => b.h));
     lo += (tLo - lo) * .05; hi += (tHi - hi) * .05;
-    const top = H * .22, bot = H * .88, y = v => bot - (v - lo) / ((hi - lo) || 1) * (bot - top);
+    // chart band: wide screens use most of the height; a tall phone screen gets a band in proportion
+    // to its width (not stretched candles), placed a little below the middle
+    const band = Math.min(H * .66, Math.max(W * .8, 260)), mid = W < 640 ? H * .56 : H * .55;
+    const top = mid - band / 2, bot = mid + band / 2, y = v => bot - (v - lo) / ((hi - lo) || 1) * (bot - top);
     ctx.clearRect(0, 0, W, H);
     // grid
     ctx.strokeStyle = "rgba(140,160,210,.07)"; ctx.lineWidth = 1;
@@ -1745,7 +2049,7 @@ setInterval(renderSessions, 20000);
     for (let gx = 0; gx < W; gx += GAP * 6) { ctx.moveTo(gx + .5, 0); ctx.lineTo(gx + .5, H); }
     ctx.stroke();
     // candles, right edge = live candle, sliding left as time passes
-    const xOf = i => W - 70 - (bars.length - 1 - i) * GAP;
+    const xOf = i => W - (W < 640 ? 52 : 70) - (bars.length - 1 - i) * GAP;
     const bw = GAP * .58;
     bars.forEach((b, i) => {
       const x = xOf(i); if (x < -GAP) return;
