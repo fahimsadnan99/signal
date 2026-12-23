@@ -1189,6 +1189,9 @@ def record_and_resolve(data):
                         tg_notify.result(t, final)
             del _trades[:-RESULTS_KEEP]
             _save_trades()
+        # Telegram: news warnings, market closed / bank holiday, session closed + daily report (user)
+        tg_notify.tick(now, _trades, _final, ff_calendar.off(_bd_day(now)), ff_calendar.news(now, 3 * 3600),
+                       lambda: signal_hours(now)["nextOpen"])
 
 
 def _final(t):

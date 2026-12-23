@@ -229,7 +229,7 @@ def _big_arrow(d, x, tip, up, col):
 
 
 DIGITS = HERE / "tg_cards" / "digits"
-TIME_X, TIME_CY = 395, 50     # where the entry time goes in the card's top bar (pixels, 1200 x 555 card)
+TIME_X, TIME_CY = 440, 58     # where the entry time goes in the card's top bar (pixels, 1200 x 675 card)
 
 
 def card_with_time(path, hhmm):
@@ -242,10 +242,179 @@ def card_with_time(path, hhmm):
         x = TIME_X
         for ch in hhmm:
             g = Image.open(DIGITS / f"{'colon' if ch == ':' else ch}.png").convert("RGBA")
-            img.paste(g, (x, TIME_CY - g.height * 64 // 120), g)   # glyph centre sits at 64/120 of its cell
+            img.paste(g, (x, TIME_CY - g.height // 2), g)   # all glyphs share one height: centred on the bar
             x += g.width + (6 if ch != ":" else 4)
         buf = io.BytesIO()
         img.save(buf, "JPEG", quality=90)
         return buf.getvalue()
     except Exception:
         return None
+
+
+RESULT_LABEL = {"win": ("WIN", GREEN), "mtgWin": ("WIN · MTG", GREEN), "mtgLoss": ("LOSS", RED),
+                "draw": ("DRAW", (170, 180, 190)), "mtgDraw": ("DRAW · MTG", (170, 180, 190))}
+
+
+PAGE_ROWS = 15   # trades per picture; more go on the next picture of the album
+
+
+def render_daily(day_label, trades):
+    """Daily report pictures (user, 2026-12-23): one column, one trade under the other (readable on a
+    phone), PAGE_ROWS trades a picture. Page 1 starts with win % / loss % and the counts.
+    trades = [{"t": entry unix, "pair", "dir", "final"}]. Returns a list of PNG bytes ([] without Pillow)."""
+    if not available:
+        return []
+    trades = sorted((x for x in trades if x["final"] in RESULT_LABEL), key=lambda z: z["t"])
+    pages = [trades[i:i + PAGE_ROWS] for i in range(0, len(trades), PAGE_ROWS)] or [[]]
+    return [_daily_page(day_label, trades, rows, n, len(pages)) for n, rows in enumerate(pages, 1)]
+
+
+def _daily_page(day_label, trades, rows, page, pages):
+    Wd, row_h = 900, 66
+    wins = sum(1 for x in trades if x["final"] in ("win", "mtgWin"))
+    w1 = sum(1 for x in trades if x["final"] == "win")
+    losses = sum(1 for x in trades if x["final"] == "mtgLoss")
+    draws = len(trades) - wins - losses
+    decided = wins + losses
+    wp = round(100 * wins / decided) if decided else 0
+    top = 430 if page == 1 else 150
+    Hh = top + len(rows) * row_h + 100
+    img = Image.new("RGB", (Wd * S, Hh * S), (10, 16, 22))
+    d = ImageDraw.Draw(img, "RGBA")
+    for i in range(20):
+        d.ellipse([(-500 + i * 30) * S, (-420 + i * 20) * S, (760 - i * 30) * S, (520 - i * 20) * S], fill=GREEN + (3,))
+
+    if page == 1:
+        _text(d, (36, 58), "DAILY REPORT", _font(60, True), (255, 255, 255), "lm", 2)
+        _text(d, (38, 110), day_label, _font(24), (255, 210, 60), "lm")
+        _paste(img, LOGO, (160, 96), (Wd - 196, 12))
+        cx, cy, r = 128, 268, 82                                    # win-rate ring
+        box = [(cx - r) * S, (cy - r) * S, (cx + r) * S, (cy + r) * S]
+        d.arc(box, 0, 360, fill=RED if decided else (60, 70, 80), width=18 * S)
+        if wins:
+            d.arc(box, -90, -90 + 360 * wins / decided, fill=GREEN, width=18 * S)
+        _text(d, (cx, cy - 8), f"{wp}%", _font(46, True), (255, 255, 255), "mm")
+        _text(d, (cx, cy + 30), "WIN RATE", _font(15), (170, 185, 200), "mm")
+        grey = (170, 180, 190)
+        stats = [("SIGNALS", str(len(trades)), (255, 255, 255)), ("WIN", str(wins), GREEN), ("LOSS", str(losses), RED),
+                 ("DRAW", str(draws), grey), ("MTG WIN", str(wins - w1), GREEN),
+                 ("LOSS RATE", f"{100 - wp if decided else 0}%", RED)]
+        for k, (name, val, col) in enumerate(stats):
+            bx, by = 250 + (k % 3) * 210, 160 + (k // 3) * 114
+            _rr(d, (bx, by, bx + 196, by + 102), 16, fill=(255, 255, 255, 14), outline=col + (200,), width=2 * S)
+            _text(d, (bx + 98, by + 42), val, _font(46, True), col, "mm")
+            _text(d, (bx + 98, by + 84), name, _font(17), (200, 210, 220), "mm")
+        if decided:                                                 # win / loss bar
+            bx0, bx1, by = 36, Wd - 36, 392
+            _rr(d, (bx0, by, bx1, by + 10), 5, fill=RED)
+            if wins:
+                _rr(d, (bx0, by, bx0 + (bx1 - bx0) * wins / decided, by + 10), 5, fill=GREEN)
+    else:
+        _text(d, (36, 52), "DAILY REPORT", _font(42, True), (255, 255, 255), "lm", 2)
+        _text(d, (38, 96), day_label, _font(22), (255, 210, 60), "lm")
+        _text(d, (Wd - 36, 60), f"{page} / {pages}", _font(28), (170, 185, 200), "rm")
+
+    f_t, f_p, f_r = _font(26), _font(28), _font(22)
+    for k, x in enumerate(rows):                                   # one trade a row
+        y = top + k * row_h
+        _rr(d, (36, y, Wd - 36, y + row_h - 10), 12, fill=(255, 255, 255, 12 if k % 2 else 22))
+        ym = y + (row_h - 10) / 2
+        _text(d, (56, ym), _hm(x["t"]), f_t, (255, 210, 60), "lm")
+        p = x["pair"][:-4] if x["pair"].endswith("_otc") else x["pair"]
+        _paste(img, FLAGS / f"{p[3:6]}.png", (36, 36), (166, ym - 18))
+        _paste(img, FLAGS / f"{p[:3]}.png", (36, 36), (146, ym - 18))
+        _text(d, (216, ym), f"{p[:3]}/{p[3:6]}", f_p, (255, 255, 255), "lm")
+        up = x["dir"] == "up"
+        _arrow(d, 400, ym, up, 10, GREEN if up else RED)
+        _text(d, (418, ym), "UP" if up else "DOWN", f_r, GREEN if up else RED, "lm")
+        label, col = RESULT_LABEL[x["final"]]
+        lw = d.textlength(label, font=f_r) / S + 30
+        _rr(d, (Wd - 56 - lw, ym - 19, Wd - 56, ym + 19), 10, fill=col)
+        _text(d, (Wd - 56 - lw / 2, ym), label, f_r, (255, 255, 255), "mm")
+
+    f = _font(24)
+    _text(d, (36, Hh - 46), "@TraderSadnan", f, (255, 255, 255), "lm")
+    _text(d, (36 + d.textlength("@TraderSadnan", font=f) / S + 14, Hh - 46), "·  1 MINUTE SIGNALS  ·  BD TIME",
+          _font(20), (255, 210, 60), "lm")
+    out = img.resize((Wd, Hh), Image.LANCZOS)
+    buf = io.BytesIO()
+    out.save(buf, "PNG", optimize=True)
+    return buf.getvalue()
+
+
+NOTICE_THEME = {"off": (RED, (90, 14, 20)), "holiday": ((168, 85, 247), (52, 18, 80)), "news": ((255, 196, 0), (80, 58, 0)),
+                "closed": ((56, 189, 248), (8, 40, 70)), "hours": (GREEN, (6, 60, 24))}
+
+
+def render_notice(kind, title, sub, lines, big=None, big_size=110):
+    """Notice picture for the channel (user, 2026-12-23): market closed (Sat/Sun), bank holiday, or a red
+    news warning. English only on the picture (the Bangla text goes in the caption). PNG bytes or None."""
+    if not available:
+        return None
+    col, deep = NOTICE_THEME[kind]
+    img = Image.new("RGB", (W * S, H * S), (10, 16, 22))
+    d = ImageDraw.Draw(img, "RGBA")
+    for i in range(22):
+        d.ellipse([(-520 + i * 26) * S, (-300 + i * 18) * S, (700 - i * 26) * S, (900 - i * 18) * S], fill=col + (4,))
+    d.rectangle([0, 0, W * S, 10 * S], fill=col)
+    d.rectangle([0, (H - 10) * S, W * S, H * S], fill=col)
+
+    cx, cy = 230, 330                                   # icon
+    if kind == "news":
+        tri = [(cx, cy - 150), (cx + 165, cy + 120), (cx - 165, cy + 120)]
+        d.polygon([(a * S, b * S) for a, b in tri], fill=col, outline=(255, 255, 255), width=8 * S)
+        _rr(d, (cx - 16, cy - 70, cx + 16, cy + 40), 12, fill=(30, 20, 0))
+        d.ellipse([(cx - 19) * S, (cy + 58) * S, (cx + 19) * S, (cy + 96) * S], fill=(30, 20, 0))
+    elif kind == "hours":                               # clock showing 2:00
+        d.ellipse([(cx - 155) * S, (cy - 155) * S, (cx + 155) * S, (cy + 155) * S], fill=(245, 245, 250), outline=col, width=16 * S)
+        import math
+        for k in range(12):
+            a = math.radians(k * 30)
+            r1, r2 = (112, 132) if k % 3 else (100, 132)
+            d.line([(cx + r1 * math.sin(a)) * S, (cy - r1 * math.cos(a)) * S, (cx + r2 * math.sin(a)) * S,
+                    (cy - r2 * math.cos(a)) * S], fill=(40, 48, 58), width=(8 if k % 3 == 0 else 4) * S)
+        d.line([cx * S, cy * S, (cx + 70 * math.sin(math.radians(60))) * S, (cy - 70 * math.cos(math.radians(60))) * S],
+               fill=(20, 26, 34), width=14 * S)
+        d.line([cx * S, cy * S, cx * S, (cy - 108) * S], fill=(20, 26, 34), width=9 * S)
+        d.ellipse([(cx - 14) * S, (cy - 14) * S, (cx + 14) * S, (cy + 14) * S], fill=col)
+    elif kind == "closed":                              # crescent moon + stars: the day's session is over
+        mask = Image.new("L", img.size, 0)               # crescent = big circle minus an offset circle
+        md = ImageDraw.Draw(mask)
+        md.ellipse([(cx - 150) * S, (cy - 150) * S, (cx + 150) * S, (cy + 150) * S], fill=255)
+        md.ellipse([(cx - 80) * S, (cy - 205) * S, (cx + 200) * S, (cy + 75) * S], fill=0)
+        img.paste((255, 214, 90), (0, 0), mask)
+        for sx, sy, r in ((cx + 150, cy + 110, 18), (cx + 95, cy + 170, 11), (cx + 185, cy + 20, 10)):
+            d.polygon([((sx + r * dx) * S, (sy + r * dy) * S) for dx, dy in
+                       ((0, -1), (.3, -.3), (1, 0), (.3, .3), (0, 1), (-.3, .3), (-1, 0), (-.3, -.3))], fill=(255, 255, 255))
+    else:
+        _rr(d, (cx - 150, cy - 130, cx + 150, cy + 150), 30, fill=(245, 245, 250), outline=(255, 255, 255), width=6 * S)
+        _rr(d, (cx - 150, cy - 130, cx + 150, cy - 50), 30, fill=col)
+        d.rectangle([(cx - 150) * S, (cy - 80) * S, (cx + 150) * S, (cy - 50) * S], fill=col)
+        for k in (-80, 80):
+            _rr(d, (cx + k - 12, cy - 160, cx + k + 12, cy - 100), 10, fill=(60, 66, 76))
+        w = 22
+        for a, b in (((cx - 70, cy - 10), (cx + 70, cy + 120)), ((cx + 70, cy - 10), (cx - 70, cy + 120))):
+            d.line([a[0] * S, a[1] * S, b[0] * S, b[1] * S], fill=deep if kind == "holiday" else (200, 20, 30), width=w * S)
+
+    x = 450
+    _text(d, (x, 150), title, _font(92, True), (255, 255, 255), "lm", 3)
+    _text(d, (x, 228), sub, _font(30), col, "lm")
+    y = 300
+    if big:
+        _text(d, (x, y + 42), big, _font(big_size, True), col, "lm", 3)
+        y += 40 + big_size * 0.82
+    for ln in lines:
+        f = _font(30)
+        tw = d.textlength(ln, font=f) / S + 40
+        _rr(d, (x, y, x + tw, y + 56), 14, fill=(255, 255, 255, 18), outline=col + (160,), width=2 * S)
+        _text(d, (x + 20, y + 28), ln, f, (255, 255, 255), "lm")
+        y += 72
+    f = _font(26)
+    _text(d, (40, H - 44), "@TraderSadnan", f, (255, 255, 255), "lm")
+    _text(d, (40 + d.textlength("@TraderSadnan", font=f) / S + 16, H - 44), "·  1 MINUTE SIGNALS  ·  BD TIME",
+          _font(22), (255, 210, 60), "lm")
+    _paste(img, LOGO, (150, 84), (W - 186, H - 106))
+    out = img.resize((W, H), Image.LANCZOS)
+    buf = io.BytesIO()
+    out.save(buf, "PNG", optimize=True)
+    return buf.getvalue()

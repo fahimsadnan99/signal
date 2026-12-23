@@ -24,6 +24,7 @@ Messages go out on a background thread, so a slow Telegram never delays the sign
   python3 tg_notify.py find    -> lists the chats the bot has seen (post anything in the channel first)
   python3 tg_notify.py stickers -> send your stickers to the bot (or post them in the channel), this prints their ids
   python3 tg_notify.py test    -> sends a test message (and the stickers) to TELEGRAM_CHAT_ID
+  python3 tg_notify.py pin     -> posts the signal-hours picture again and pins it (also done once by itself)
 """
 
 import json
@@ -59,6 +60,13 @@ CHARTS = os.environ.get("TELEGRAM_CHARTS", "1").strip() != "0"  # user: chart wi
 CARD_DIR = Path(__file__).parent / "tg_cards"
 CARD_IDS = Path(__file__).parent / "data" / "tg_cards.json"     # card file -> Telegram file_id (upload each card once)
 rows_for = None   # set by server.py: pair -> {minute: [o, h, l, c]} (1-minute candles for the result chart)
+TG_FROM, TG_TO = 14 * 60, 23 * 60 + 30   # user: channel signals 2:00 PM - 11:30 PM Bangladesh time (the site keeps its own hours)
+NEWS_GAP = 15 * 60       # user: no channel signal from 15 min before to 15 min after red news
+NEWS_WARN = 30 * 60      # the news warning goes out this long before the news
+NOTICE_AT = 13 * 60 + 30 # market closed / bank holiday picture at 1:30 PM (before signals would start)
+NOTICES = os.environ.get("TELEGRAM_NOTICES", "1").strip() != "0"
+DAILY = os.environ.get("TELEGRAM_DAILY", "1").strip() != "0"
+POSTED = Path(__file__).parent / "data" / "tg_posted.json"   # notices / reports already sent (survives a restart)
 STICKER_LEAD = 0.4   # seconds: the entry sticker is sent this much before the minute starts, so it lands on :00
 
 enabled = bool(TOKEN and CHAT)
@@ -111,16 +119,19 @@ def _logics(t):
 LINE = "━━━━━━━━━━━━━━━━"
 
 
-def _signal_text(t):
+def _signal_text(t, caption=False):
     """Signal post (user, 2026-12-23): divider lines, big coloured direction, flags + bold pair,
-    bold entry time, strength as stars instead of logic names, @TraderSadnan at the end."""
+    bold entry time, strength as stars instead of logic names, @TraderSadnan at the end.
+    caption=True: under the picture card, which already shows the pair and direction, so the
+    NEW SIGNAL / pair / UP-DOWN lines are left out (user)."""
     up = t["dir"] == "up"
     head = "🔥🔥 <b>SUPER SIGNAL</b> 🔥🔥" if t.get("super") else "🔔 <b>NEW SIGNAL</b> 🔔"
     arrow = "🟢🟢 <b>UP ⬆️ CALL</b>" if up else "🔴🔴 <b>DOWN ⬇️ PUT</b>"
     stars = max(1, min(5, int(t.get("stars") or 0)))
-    return (f"{head}\n{LINE}\n"
-            f"{_flags(t['pair'])} <b>{_pair(t['pair'])}</b>\n"
-            f"{arrow}\n{LINE}\n"
+    top = "" if caption else (f"{head}\n{LINE}\n"
+                              f"{_flags(t['pair'])} <b>{_pair(t['pair'])}</b>\n"
+                              f"{arrow}\n{LINE}\n")
+    return (top +
             f"⏰ এন্ট্রি: <b>{_hm(t['entryTime'])}</b> 🇧🇩\n"
             f"⌛ মেয়াদ: <b>১ মিনিট</b>\n"
             f"🔁 MTG: <b>১ ধাপ, একই দিকে</b>\n"
@@ -151,15 +162,17 @@ def _api(method, params=None):
             raise e
 
 
-def _api_file(method, params, field, name, data):
-    """POST with one uploaded file (multipart/form-data)."""
+def _api_file(method, params, field, name, data, more=()):
+    """POST with uploaded files (multipart/form-data): (field, name, data), plus `more` such tuples."""
     url = f"https://api.telegram.org/bot{TOKEN}/{method}"
     b = uuid.uuid4().hex
     body = b""
     for k, v in params.items():
         body += f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
-    body += (f'--{b}\r\nContent-Disposition: form-data; name="{field}"; filename="{name}"\r\n'
-             f"Content-Type: application/octet-stream\r\n\r\n").encode() + data + f"\r\n--{b}--\r\n".encode()
+    for fld, nm, dat in ((field, name, data),) + tuple(more):
+        body += (f'--{b}\r\nContent-Disposition: form-data; name="{fld}"; filename="{nm}"\r\n'
+                 f"Content-Type: application/octet-stream\r\n\r\n").encode() + dat + b"\r\n"
+    body += f"--{b}--\r\n".encode()
     req = urllib.request.Request(url, data=body, headers={"Content-Type": f"multipart/form-data; boundary={b}"})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
@@ -215,14 +228,14 @@ def _photo(key, caption, path=None, data=None, name="chart.png"):
 
 def _card_job(t):
     """Signal as its picture card with the text as caption (user); plain text if there is no card."""
-    text = _signal_text(t)
+    text, cap = _signal_text(t), _signal_text(t, caption=True)
     p = t["pair"][:-4] if t["pair"].endswith("_otc") else t["pair"]
     path = CARD_DIR / f"{p}-{t['dir']}-{1 if t.get('super') else 0}.jpg"
     if CARDS and path.exists():
         timed = tg_chart.card_with_time(path, _hm(t["entryTime"]))   # user: the entry time on the card
-        if timed and _photo(t["id"], text, data=timed, name="card.jpg"):
+        if timed and _photo(t["id"], cap, data=timed, name="card.jpg"):
             return
-        if _photo(t["id"], text, path=path):                          # no Pillow: the card without the time
+        if _photo(t["id"], cap, path=path):                          # no Pillow: the card without the time
             return
     _send(t["id"], text)
 
@@ -287,8 +300,27 @@ def _push(*job):
     _q.put(job)
 
 
+def _bd_min(ts):
+    return int((ts + BD_OFFSET) % 86400 // 60)
+
+
+def _bd_day(ts):
+    return time.strftime("%Y-%m-%d", time.gmtime(ts + BD_OFFSET))
+
+
+_news = []   # red news near now (from the server's Forex Factory calendar, updated by tick())
+
+
+def news_block(entry):
+    """Is this entry minute too close to red news? (user: 15 min before to 15 min after; a trade can
+    run 2 minutes with its MTG, so it must also end before the 15 minutes start)"""
+    return any(n["t"] - NEWS_GAP - 120 < entry < n["t"] + NEWS_GAP for n in _news)
+
+
 def wanted(t):
-    return enabled and (t.get("super") or not ONLY_SUPER)
+    e = t["entryTime"]
+    return (enabled and (t.get("super") or not ONLY_SUPER)
+            and TG_FROM <= _bd_min(e) < TG_TO and not news_block(e))
 
 
 _cand = {}        # entry minute -> [(rank, trade)] locked for it, waiting for the choice
@@ -325,6 +357,7 @@ def flush(entry):
     for old in [m for m in _cand if m < entry - 600]:
         _cand.pop(old, None)
     _sent.add(t["id"])
+    t["tg"] = True                       # saved with the trade: the daily report counts channel signals only
     _push(_card_job, t)                  # the signal (card + text) first, before the entry minute
     st = (t.get("super") and STICKER.get("super" + t["dir"])) or STICKER.get(t["dir"])
     if st:   # then the UP / DOWN sticker right when the entry minute starts (user: "enter now" cue)
@@ -361,6 +394,185 @@ def result(t, final):
         _push(_chart_job, dict(t), final)   # a copy: the trade dict keeps changing
 
 
+def _posted():
+    try:
+        return set(json.loads(POSTED.read_text(encoding="utf-8")))
+    except (FileNotFoundError, ValueError):
+        return set()
+
+
+_done_keys = None
+
+
+def _mark(key):
+    """True the first time a notice key is seen (kept on disk, so a restart does not post it again)."""
+    global _done_keys
+    if _done_keys is None:
+        _done_keys = _posted()
+    if key in _done_keys:
+        return False
+    _done_keys.add(key)
+    keep = sorted(_done_keys)[-300:]
+    try:
+        POSTED.parent.mkdir(parents=True, exist_ok=True)
+        POSTED.write_text(json.dumps(keep), encoding="utf-8")
+    except OSError:
+        pass
+    return True
+
+
+WEEKDAY_BN = ["সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার", "রবিবার"]
+WEEKDAY_EN = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
+
+
+def _day_label(ts):
+    g = time.gmtime(ts + BD_OFFSET)
+    return time.strftime("%d %b %Y", g).upper() + "  ·  " + WEEKDAY_EN[g.tm_wday]
+
+
+def _when(ts):
+    """Next signal start, e.g. ('সোমবার, দুপুর ২:০০' , 'MONDAY  ·  2:00 PM')."""
+    g = time.gmtime(ts + BD_OFFSET)
+    h12 = (g.tm_hour % 12) or 12
+    en = f"{WEEKDAY_EN[g.tm_wday]}  ·  {h12}:{g.tm_min:02d} {'PM' if g.tm_hour >= 12 else 'AM'}"
+    return f"{WEEKDAY_BN[g.tm_wday]}, {time.strftime('%H:%M', g)}", en
+
+
+def _picture_job(png, caption):
+    if not (png and _photo(None, caption, data=png)):
+        _send(None, caption)
+
+
+def _album_job(pngs, caption):
+    """Several pictures as one album (the caption under the first); one picture -> a normal photo."""
+    if not pngs:
+        _send(None, caption)
+        return
+    if len(pngs) == 1:
+        _picture_job(pngs[0], caption)
+        return
+    media = [{"type": "photo", "media": f"attach://p{i}"} for i in range(len(pngs[:10]))]
+    media[0].update(caption=caption, parse_mode="HTML")
+    files = [(f"p{i}", f"p{i}.png", d) for i, d in enumerate(pngs[:10])]
+    try:
+        res = _api_file("sendMediaGroup", {"chat_id": CHAT, "media": json.dumps(media)}, *files[0], more=files[1:])
+        if res.get("ok"):
+            status["sent"] += 1
+            status["error"] = None
+            return
+        status["error"] = res.get("description", "unknown error")
+    except Exception as exc:
+        status["error"] = _hide(exc)
+    _send(None, caption)
+
+
+HOURS_TEXT = (f"🕑 <b>সিগন্যালের সময়</b>\n{LINE}\n"
+              "📅 সোমবার – শুক্রবার\n"
+              "⏰ দুপুর <b>২:০০</b> থেকে রাত <b>১১:৩০</b> 🇧🇩\n"
+              "🚫 শনিবার, রবিবার আর ব্যাংক হলিডে বন্ধ\n"
+              "⌛ ১ মিনিটের ট্রেড · 🔁 ১ ধাপ MTG\n"
+              "⚠️ বড় নিউজের ১৫ মিনিট আগে ও পরে সিগন্যাল আসে না\n"
+              f"{LINE}\n📩 @TraderSadnan")
+
+
+def _hours_job():
+    """Post the signal-hours picture and pin it on top of the channel (user: whoever comes in, in the
+    morning or after 11:30 PM, sees when the signals run)."""
+    png = tg_chart.render_notice("hours", "SIGNAL HOURS", "MONDAY - FRIDAY  ·  BANGLADESH TIME",
+                                 ["SAT, SUN & BANK HOLIDAYS: CLOSED", "1 MINUTE TRADES  ·  1 STEP MTG"],
+                                 big="2:00 PM - 11:30 PM", big_size=78)
+    if png and _photo("hours", HOURS_TEXT, data=png):
+        pass
+    else:
+        _send("hours", HOURS_TEXT)
+    if _msg_id.get("hours"):
+        res = _api("pinChatMessage", {"chat_id": CHAT, "message_id": _msg_id["hours"], "disable_notification": "true"})
+        if not res.get("ok"):
+            status["error"] = "pin: " + str(res.get("description"))
+
+
+def tick(now, trades, final_of, holiday, news, next_open):
+    """Called on every tracker pass (server.py): news warnings, market-closed / bank-holiday notices
+    and the daily report (user, 2026-12-23). Cheap when there is nothing to send."""
+    global _news
+    _news = list(news or [])
+    if not enabled:
+        return
+    if NOTICES and _mark("hours:v1"):    # once: the pinned signal-hours post
+        _push(_hours_job)
+    m, day = _bd_min(now), _bd_day(now)
+    wd = time.gmtime(now + BD_OFFSET).tm_wday
+    off = "weekend" if wd >= 5 else "holiday" if holiday else None
+    if NOTICES and off and NOTICE_AT <= m < TG_TO and _mark("off:" + day):
+        nxt = next_open()
+        bn, en = _when(nxt) if nxt else (None, None)
+        back = [f"BACK ON {en} BD TIME"] if en else []
+        again = f"✅ আবার সিগন্যাল: <b>{bn}</b> 🇧🇩\n" if bn else ""
+        if off == "weekend":
+            png = tg_chart.render_notice("off", "MARKET CLOSED", _day_label(now), ["NO SIGNALS TODAY"] + back)
+            cap = (f"🚫 <b>আজ মার্কেট বন্ধ — {WEEKDAY_BN[wd]}</b>\n{LINE}\n"
+                   f"শনিবার আর রবিবার মার্কেট বন্ধ থাকে, আজ কোনো সিগন্যাল আসবে না।\n{again}{LINE}\n📩 @TraderSadnan")
+        else:
+            names = " ও ".join(holiday.get("sessions") or []) or "লন্ডন / নিউ ইয়র্ক"
+            en_names = " & ".join({"লন্ডন": "LONDON", "নিউ ইয়র্ক": "NEW YORK"}.get(x, x) for x in holiday.get("sessions") or []) or "MARKET"
+            png = tg_chart.render_notice("holiday", "BANK HOLIDAY", _day_label(now),
+                                         [f"{en_names} CLOSED", "NO SIGNALS TODAY"] + back)
+            cap = (f"🏦 <b>আজ ব্যাংক হলিডে</b>\n{LINE}\n"
+                   f"{names} মার্কেট বন্ধ, আজ কোনো সিগন্যাল আসবে না।\n{again}{LINE}\n📩 @TraderSadnan")
+        _push(_picture_job, png, cap)
+    if NOTICES and not off:
+        groups = {}
+        for n in _news:
+            groups.setdefault(n["t"], []).append(n)
+        for nt, items in sorted(groups.items()):
+            sec = (nt + BD_OFFSET) % 86400
+            if not (nt - NEWS_WARN <= now < nt and TG_FROM * 60 < sec + NEWS_GAP and sec - NEWS_GAP < TG_TO * 60):
+                continue
+            if not _mark(f"news:{nt}"):
+                continue
+            a, b = _hm(nt - NEWS_GAP), _hm(nt + NEWS_GAP)
+            titles = [f"{n.get('cur', '')} · {n.get('title', '')}" for n in items]
+            png = tg_chart.render_notice("news", "NEWS ALERT", titles[0].upper()[:44] + (f"  +{len(titles) - 1}" if len(titles) > 1 else ""),
+                                         [f"NO TRADING  {a} - {b}", "NO SIGNALS IN THIS TIME"], big=_hm(nt))
+            cap = (f"⚠️ <b>নিউজ সতর্কতা</b>\n{LINE}\n"
+                   f"🕒 নিউজ: <b>{_hm(nt)}</b> 🇧🇩\n" + "".join(f"📰 {x}\n" for x in titles[:4]) +
+                   f"⛔ <b>{a} – {b}</b> ট্রেড করবেন না।\nএই সময়ে চ্যানেলে কোনো সিগন্যাল আসবে না।\n{LINE}\n📩 @TraderSadnan")
+            _push(_picture_job, png, cap)
+    if not off and m >= TG_TO and f"close:{day}" not in (_done_keys if _done_keys is not None else _posted()):
+        # user: after 11:30 PM no new signal; once the last channel signal's result (MTG too) is in,
+        # say the session is closed for today, then send the daily report
+        rows = [{"t": t["entryTime"], "pair": t["pair"], "dir": t["dir"], "final": final_of(t)}
+                for t in trades if t.get("tg") and _bd_day(t["entryTime"]) == day]
+        if any(r["final"] in ("pending", "mtgPending") for r in rows) and m < TG_TO + 10:
+            return                       # a result is still coming: wait for it (10 minutes at most)
+        _mark(f"close:{day}")
+        nxt = next_open()
+        bn, en = _when(nxt) if nxt else (None, None)
+        if NOTICES:
+            png = tg_chart.render_notice("closed", "SESSION CLOSED", _day_label(now),
+                                         ["SIGNALS: 2:00 PM - 11:30 PM BD TIME", "NO MORE SIGNALS TODAY"] +
+                                         ([f"NEXT: {en}"] if en else []))
+            cap = (f"🌙 <b>আজকের সেশন শেষ</b>\n{LINE}\n"
+                   f"আমাদের সিগন্যাল দুপুর <b>২:০০</b> থেকে রাত <b>১১:৩০</b> পর্যন্ত 🇧🇩\n"
+                   f"আজ আর কোনো সিগন্যাল আসবে না।\n" +
+                   (f"✅ পরের সেশন: <b>{bn}</b>\n" if bn else "") + f"{LINE}\n📩 @TraderSadnan")
+            _push(_picture_job, png, cap)
+        rows = [r for r in rows if r["final"] in tg_chart.RESULT_LABEL]
+        if not (DAILY and rows) or not _mark(f"daily:{day}"):
+            return
+        wins = sum(1 for r in rows if r["final"] in ("win", "mtgWin"))
+        w1 = sum(1 for r in rows if r["final"] == "win")
+        losses = sum(1 for r in rows if r["final"] == "mtgLoss")
+        dec = wins + losses
+        wp = round(100 * wins / dec) if dec else 0
+        cap = (f"📊 <b>দিনের রিপোর্ট — {time.strftime('%d %b %Y', time.gmtime(now + BD_OFFSET))}</b>\n{LINE}\n"
+               f"📈 মোট সিগন্যাল: <b>{len(rows)}</b>\n"
+               f"✅ WIN: <b>{wins}</b> (প্রথম ট্রেডে {w1}, MTG-তে {wins - w1})\n"
+               f"❌ LOSS: <b>{losses}</b>   ➖ DRAW: <b>{len(rows) - dec}</b>\n"
+               f"🏆 জয়ের হার: <b>{wp}%</b>  ·  হার: <b>{100 - wp if dec else 0}%</b>\n{LINE}\n📩 @TraderSadnan")
+        _push(_album_job, tg_chart.render_daily(_day_label(now), rows), cap)
+
+
 def _cli():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "test"
     if not TOKEN:
@@ -380,6 +592,13 @@ def _cli():
             print("No stickers yet. Send your UP and DOWN stickers to the bot (or post them in the channel), then run this again.")
         for fid, emoji, pack in found:
             print(f"{emoji} {pack}\n  {fid}")
+        return
+    if cmd == "pin":   # post the signal-hours picture again and pin it
+        if not CHAT:
+            print("TELEGRAM_CHAT_ID is not set.")
+            return
+        _hours_job()
+        print("Pinned - check the channel." if not status["error"] else f"Telegram says: {status['error']}")
         return
     if cmd == "find":
         res = _api("getUpdates", {"allowed_updates": json.dumps(["channel_post", "message", "my_chat_member"])})
