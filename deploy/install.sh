@@ -53,6 +53,12 @@ if python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)'; t
 else
   echo "!! Python is older than 3.12 - OTC signals need Ubuntu 24.04 / Debian 13 or newer. Real-market signals still work."
 fi
+echo "==> numpy (the ML signal; without it the site gives no signals)"
+if [ "$PY" = "$VENV/bin/python" ]; then
+  "$VENV/bin/pip" install -q --upgrade numpy || echo "!! Could not install numpy - no ML signals."
+else
+  apt-get install -y python3-numpy || echo "!! Could not install numpy - no ML signals."
+fi
 echo "==> Pillow (pictures for the Telegram result chart; without it the channel gets stickers only)"
 if [ "$PY" = "$VENV/bin/python" ]; then
   "$VENV/bin/pip" install -q --upgrade pillow || echo "!! Could not install Pillow - no result charts."
@@ -68,6 +74,9 @@ if [ ! -f /etc/signal.env ]; then
 QUOTEX_EMAIL=
 QUOTEX_PASSWORD=
 # OTC_PAIRS=EURUSD,GBPUSD,USDJPY,AUDUSD,USDCAD,USDCHF,EURGBP,EURJPY,GBPJPY,AUDCAD
+# The ML signal reads Quotex's live prices through this login (quotex.com now redirects to this host):
+# QUOTEX_HOST=market-qx.info
+# ML_LOCK_CONF=0.10     (a signal is locked at second 50-55 only when the model is at least 60% sure)
 # Pairs Quotex shows as a LIVE market (not OTC); signals come only on these (the Quotex login, if set, checks it live):
 # QUOTEX_LIVE_PAIRS=EURUSD,GBPUSD,USDJPY,AUDUSD,USDCAD,USDCHF,EURGBP,EURJPY,GBPJPY,AUDJPY,EURAUD,EURCAD,EURCHF,GBPAUD,GBPCAD,GBPCHF,AUDCAD,AUDCHF,CADJPY,CHFJPY,CADCHF
 # Telegram: every signal + its result go to your channel (bot = channel admin). Then: systemctl restart signal

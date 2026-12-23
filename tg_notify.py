@@ -336,7 +336,7 @@ def news_block(entry):
 
 def wanted(t):
     e = t["entryTime"]
-    return (enabled and (t.get("super") or not ONLY_SUPER)
+    return (enabled and (t.get("kind") == "ml" or t.get("super") or not ONLY_SUPER)
             and TG_FROM <= _bd_min(e) < TG_TO and not news_block(e))
 
 

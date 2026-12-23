@@ -55,6 +55,8 @@ _live = {}        # pair_id -> (time, price)
 _open = []        # pair ids found open on Quotex
 _real_watch = []  # real-market pairs (no _otc) to check on Quotex (set by server.py)
 _real_open = {}   # pair -> (checked_at, is_open) for Quotex's LIVE market of that pair
+_ml_pairs = []    # live (non-OTC) pairs whose every tick goes to the ML signal engine (ml_live)
+HOST = os.environ.get("QUOTEX_HOST", "market-qx.info").strip()   # quotex.com now redirects here
 _status = {"enabled": bool(EMAIL and PASSWORD), "state": "off", "error": None, "since": None}
 _thread = None
 
@@ -85,6 +87,11 @@ def status():
 def watch_real(pairs):
     """Pairs whose LIVE (non-OTC) Quotex market should be checked while logged in."""
     _real_watch[:] = list(pairs)
+
+
+def watch_ml(pairs):
+    """Live pairs to stream tick by tick into ml_live (the ML signal), with ~12 h of history at start."""
+    _ml_pairs[:] = list(pairs)
 
 
 def real_open(pair):
@@ -261,17 +268,23 @@ class _Feed:
 async def _session():
     from pyquotex.stable_api import Quotex   # imported here: the server runs without it when OTC is off
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    client = Quotex(email=EMAIL, password=PASSWORD, lang="en", root_path=str(DATA_DIR))
+    try:
+        client = Quotex(email=EMAIL, password=PASSWORD, lang="en", root_path=str(DATA_DIR), host=HOST or None)
+    except TypeError:                         # older pyquotex without the host setting
+        client = Quotex(email=EMAIL, password=PASSWORD, lang="en", root_path=str(DATA_DIR))
     _status.update(state="connecting", error=None)
     try:
         ok, reason = await client.connect()
         if not ok:
             raise RuntimeError(f"login failed: {reason}")
         feed = _Feed(client)
+        ml_tasks, started = [], time.time()
+        if _ml_pairs:   # the ML signal first: every tick of the live pairs, then their history
+            ml_tasks = [asyncio.create_task(_ml_pump(client)), asyncio.create_task(_ml_history(client))]
         await feed.check_real()
         last_real = time.time()
         found = await feed.check_assets()
-        if not found:
+        if not found and not _ml_pairs:
             raise RuntimeError("no open OTC pair found")
         _status.update(state="loading", error=None)
         for tf in TFS:   # first load, everything once
@@ -319,12 +332,75 @@ async def _session():
             await feed.live_ticks(pair_ids)
             if feed.fails >= 8:
                 raise RuntimeError("Quotex stopped answering")
+            for task in ml_tasks:
+                if task.done() and task.exception():
+                    raise RuntimeError(f"ML feed: {task.exception()}")
+            if ml_tasks and _ml_stalled(started):
+                raise RuntimeError("ML feed: no Quotex tick for 2 minutes")
             await asyncio.sleep(0.5)
     finally:
+        for task in ml_tasks:
+            task.cancel()
         try:
             await client.close()
         except Exception:
             pass
+
+
+def _ml_stalled(started):
+    """True when the live pairs sent no tick for 2 minutes on a weekday (London / New York hours), so the
+    connection must be dead; at night and at the weekend the market itself is quiet."""
+    import ml_live
+    now = time.time()
+    g = time.gmtime(now)
+    if g.tm_wday > 4 or not 7 <= g.tm_hour < 20 or now - started < 300:
+        return False
+    return now - max(ml_live._seen.values() or [0]) > 120
+
+
+async def _ml_pump(client):
+    """Every Quotex tick of the live pairs into ml_live, ~10 times a second."""
+    import ml_live
+    for p in _ml_pairs:
+        await client.start_candles_stream(p, 60)
+        await asyncio.sleep(0.1)
+    done = {}   # pair -> the last tick object handed on (ticks can share a timestamp, so not by time)
+    while True:
+        store = getattr(client.api, "realtime_price", None) or {}
+        for p in _ml_pairs:
+            ticks = list(store.get(p) or [])
+            if not ticks:
+                continue
+            new = ticks
+            for k in range(len(ticks) - 1, -1, -1):
+                if ticks[k] is done.get(p):
+                    new = ticks[k + 1:]
+                    break
+            done[p] = ticks[-1]
+            for tk in new:
+                try:
+                    t, price = float(tk["time"]), float(tk["price"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                ml_live.add_tick(p, t / 1000 if t > 1e11 else t, price)
+        await asyncio.sleep(0.1)
+
+
+async def _ml_history(client):
+    """~12 hours of Quotex 1-minute candles per live pair, so the ML inputs are ready at once."""
+    import ml_live
+    for p in _ml_pairs:
+        for attempt in range(3):
+            try:
+                got = await client.get_historical_candles(p, (ml_live.MF.HISTORY + 20) * 60, 60, max_workers=1)
+                rows = _parse(got, 60)
+                if rows:
+                    ml_live.add_history(p, rows, time.time())
+                    break
+            except Exception as exc:
+                ml_live.status["error"] = f"history {p}: {str(exc)[:80]}"
+            await asyncio.sleep(2)
+        await asyncio.sleep(PAUSE)
 
 
 async def _main():

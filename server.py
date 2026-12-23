@@ -40,6 +40,10 @@ import ff_calendar  # Forex Factory: London / New York bank holidays = market of
 import otc_feed   # optional Quotex OTC prices (off unless QUOTEX_EMAIL / QUOTEX_PASSWORD are set)
 import news_view  # news signal: UP / DOWN per pair 5 min before red news (AI with ANTHROPIC_API_KEY, else forecast vs previous)
 import tg_notify  # optional: send each locked signal + its result to a Telegram channel (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID)
+try:
+    import ml_live   # the ML signal on Quotex's live prices (user, 2026-12-23: replaces the old rules)
+except ImportError:  # numpy missing: the site still shows prices, but gives no signals
+    ml_live = None
 
 PORT = int(os.environ.get("PORT", "8000"))
 HOST = os.environ.get("HOST", "127.0.0.1")   # VPS: HOST=0.0.0.0 (or keep 127.0.0.1 behind nginx)
@@ -1053,7 +1057,9 @@ def quotex_live(pair):
         return SHOW_OTC
     asked = otc_feed.real_open(pair)          # None when not logged in to Quotex
     return asked if asked is not None else pair in QUOTEX_LIVE_PAIRS
-RULE_VERSION = "mtf+bb-2"   # bb-2: BB-3 only with BB-1/BB-2/user rule; results are shown for the current rule only (older ones stay in the file)
+# ml-1 (user, 2026-12-23): the machine-learning signal replaces the user's MTF + Bollinger rules (those are in
+# git tag backup1). Results are shown for the current rule only; older ones stay in the file.
+RULE_VERSION = "ml-1"
 RESULTS_FILE = Path(__file__).parent / "data" / "results.json"
 RESULTS_KEEP = 2000
 TRACK_EVERY = 20             # seconds between background checks (also runs with no browser open)
@@ -1126,7 +1132,7 @@ def _outcome(direction, entry, close):
     return "win" if (close > entry) == (direction == "up") else "loss"
 
 
-EXACT_SOURCES = ("truefx", "kraken", "otc")   # 5-decimal prices seen live: two equal closes are a real DRAW
+EXACT_SOURCES = ("quotex", "truefx", "kraken", "otc")   # 5-decimal prices seen live: two equal closes are a real DRAW
 
 
 def _result_sources(pair, src):
@@ -1144,7 +1150,8 @@ def _result_sources(pair, src):
     bars = {int(stamp) // 60 * 60: c for stamp, c in zip(ts, cl)}
     if bars:                          # a Yahoo bar is final only once a later bar exists
         del bars[max(bars)]
-    return [(k, out[k]) for k in ("truefx", "kraken", "yahoo") if out.get(k)] + [("yahoo-1m", bars)]
+    qx = [("quotex", ml_live.closes(pair))] if ml_live else []   # Quotex's own price first: what is traded
+    return qx + [(k, out[k]) for k in ("truefx", "kraken", "yahoo") if out.get(k)] + [("yahoo-1m", bars)]
 
 
 def compare_closes(sources, a, b, direction):
@@ -1177,28 +1184,25 @@ def record_and_resolve(data):
         entry = int(now) // 60 * 60 + 60
         # signal hours only (user); none from 15 min before to 15 min after red news, on the site too:
         # then only the news signal shows (user, 2026-12-23)
-        if LOCK_FROM <= sec < LOCK_TO and signal_hours_open(entry) and not tg_notify.news_block(entry):
-            have = [t for t in _trades if t.get("rule") == RULE_VERSION and t["entryTime"] == entry]
-            taken = {t["pair"] for t in have}
-            room = LOCK_MAX - len(have)            # 2 a minute in all (user), SUPER first
-            picks = sorted((r for r in data["pairs"] if r["strong"] and quotex_live(r["pair"])
-                            and r["signal"] in ("up", "down") and r["stars"] >= RESULT_MIN_STARS
-                            and r["pair"] not in taken
-                            and (r["market"] == "otc" or r.get("age", 0) <= LIVE_MAX_AGE)),   # fresh price only
-                           key=lambda r: -r["score"])        # score = logic tier * 10 + strength
-            for r in picks[:max(0, room)]:
+        # ML signal (user, 2026-12-24): pair, time and UP / DOWN are locked at second 50-55 on Quotex's own
+        # running candle; the same UP / DOWN sticker follows the moment the candle starts. No AVOID (user).
+        if (ml_live and ml_live.available() and LOCK_FROM <= sec < LOCK_FROM + 5 and signal_hours_open(entry)
+                and not tg_notify.news_block(entry)
+                and not any(t.get("rule") == RULE_VERSION and t["entryTime"] == entry for t in _trades)):
+            picks = ml_live.pick(entry - 60, {p for p in ml_live.PAIRS if quotex_live(p)}, LOCK_MAX)
+            for pair, p_up in picks:
                 _trades.append({
-                    "id": f"{r['pair']}-{entry}", "rule": RULE_VERSION, "market": r["market"],
-                    "pair": r["pair"], "dir": r["signal"], "kind": r["kind"], "stars": r["stars"],
-                    "super": bool(r["checks"].get("super")),
-                    "checks": r.get("checks") or {}, "signalAt": now, "signalPrice": r["price"],
+                    "id": f"{pair}-{entry}", "rule": RULE_VERSION, "market": "real", "pair": pair,
+                    "dir": "up" if p_up > .5 else "down", "kind": "ml", "stars": 5, "super": False,
+                    "checks": {"ml": round(p_up, 3)}, "signalAt": now, "signalPrice": ml_live.price(pair),
                     "entryTime": entry, "entryPrice": None,
                     "r1": "pending", "r1Price": None, "r2": "pending", "r2Price": None,
                 })
-                tg_notify.signal(_trades[-1], r["score"])
+                tg_notify.signal(_trades[-1], round(100 * abs(p_up - .5)))   # the channel: the strongest one
+                print(f"ml: {pair} {_trades[-1]['dir'].upper()} p_up={p_up:.3f} locked at :{sec:04.1f}", flush=True)
                 changed = True
-            if sec >= LOCK_FROM + 4:      # last lock pass of the minute: the channel gets the strongest of :50-:54 (user)
-                tg_notify.flush(entry)
+            if picks:
+                tg_notify.flush(entry)   # the card now (by :55); the UP / DOWN sticker lands when the candle starts
 
         for t in _trades:
             if t["r2"] != "pending":
@@ -1358,6 +1362,7 @@ def build_api():
             r["spark"] = []
         r.pop("hist", None)
     data["lockFrom"] = LOCK_FROM
+    data["ml"] = ml_live.info() if ml_live else {"model": False}
     data["hours"] = signal_hours(data["serverTime"])
     data["news"] = ff_calendar.news(data["serverTime"])   # red news: the page warns 20 min before to 20 min after
     for n in data["news"]:                                 # news signal: UP / DOWN per pair from 5 min before (user)
@@ -1474,9 +1479,13 @@ if __name__ == "__main__":
     clock.start()          # first: every candle boundary uses the corrected time
     fast_feed.start(PAIRS)
     otc_feed.watch_real(PAIRS)
+    if ml_live and ml_live.available():
+        otc_feed.watch_ml(ml_live.PAIRS)   # Quotex ticks of the 20 live pairs -> the ML signal
     otc_feed.start()
     ff_calendar.start()
     print("Quotex OTC: " + ("on" if otc_feed.enabled() else "off - set QUOTEX_EMAIL and QUOTEX_PASSWORD to switch it on"), flush=True)
+    print("ML signal: " + ("on" if ml_live and ml_live.available() and otc_feed.enabled()
+                           else "OFF - needs numpy, models/qx20.npz and the Quotex login"), flush=True)
     threading.Thread(target=tracker_loop, daemon=True).start()
     print(f"Signal server running:  http://{'localhost' if HOST == '127.0.0.1' else HOST}:{PORT}", flush=True)
     print(f"Signal results are saved in {RESULTS_FILE}")
