@@ -27,7 +27,7 @@ PREP_FROM = 30 * 60         # start working on the call this long before the new
 AI_WAIT = 4 * 60            # the post waits for the AI until this long before the news, then uses the rule
 MODEL = os.environ.get("NEWS_AI_MODEL", "claude-opus-5-5")
 AI_ON = os.environ.get("NEWS_AI", "1") != "0" and bool(os.environ.get("ANTHROPIC_API_KEY"))
-MAX_PAIRS = 4
+MAX_PAIRS = 3               # user: 3 pairs per news signal are enough
 
 PAIRS = []                  # the site's pairs (set by server.py)
 MAIN = {                    # the pairs shown for news of each currency, most traded first
@@ -50,12 +50,11 @@ status = {"error": None, "ai": AI_ON}
 
 # The first news signal (2026-12-23 19:30 BD) was made by hand before this code ran on the server;
 # it is kept here so the site's history shows it and its result (user).
-SEED = {"1798032600": {"pairs": [["EURUSD", "down"], ["USDJPY", "up"], ["GBPUSD", "down"], ["AUDUSD", "down"]],
+SEED = {"1798032600": {"pairs": [["EURUSD", "down"], ["USDJPY", "up"], ["GBPUSD", "down"]],
                        "why": "", "by": "manual", "ready": True, "shown": True,
                        # results: USD/JPY from the candles; EUR/USD and GBP/USD as the user saw them on the chart
-                       # (Yahoo's prices that minute were wrong); AUD/USD: no usable price
-                       "results": [["EURUSD", "down", "win"], ["USDJPY", "up", "win"], ["GBPUSD", "down", "win"],
-                                   ["AUDUSD", "down", "none"]],
+                       # (Yahoo's prices that minute were wrong). AUD/USD was taken out (user: 3 pairs are enough)
+                       "results": [["EURUSD", "down", "win"], ["USDJPY", "up", "win"], ["GBPUSD", "down", "win"]],
                        "news": ["USD Core PCE Price Index m/m", "USD Final GDP q/q", "CAD GDP m/m"]}}
 
 

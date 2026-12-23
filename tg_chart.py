@@ -465,11 +465,11 @@ def render_news_signal(hhmm, items, pairs):
         _text(d, (96, y + 8), f"+{len(items) - 3} MORE", _font(20), (170, 180, 200), "lm")
 
     # the pairs: two per row
-    pairs = pairs[:4]
+    pairs = pairs[:4]                                   # 3 at most from news_view; the 3rd sits centred
     top = 356 if len(pairs) > 2 else 400
     cw, ch, gap = 548, 104, 24
     for i, (p, way) in enumerate(pairs):
-        x0 = 40 + (i % 2) * (cw + gap) if len(pairs) > 1 else (W - cw) / 2
+        x0 = 40 + (i % 2) * (cw + gap) if len(pairs) > 1 and not (i == 2 and len(pairs) == 3) else (W - cw) / 2
         y0 = top + (i // 2) * (ch + 14)
         up = way == "up"
         col = GREEN if up else RED
