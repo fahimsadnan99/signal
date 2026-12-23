@@ -233,6 +233,17 @@ def _chart_rows(pair):
 
 
 tg_notify.rows_for = _chart_rows
+
+
+def _news_closes(pair):
+    """1-minute closes for the news signal result, taken the same way as the trade results: the live
+    closes seen in each minute's last seconds (TrueFX) first, Yahoo's closes where there are none.
+    Returns ({minute: close}, minutes that came from the live feed)."""
+    ts, cl = get_source("1m").get(pair, ([], []))
+    minutes = {int(stamp) // 60 * 60: c for stamp, c in zip(ts, cl)}
+    fast = fast_feed.closes(pair)
+    minutes.update({m: v[0] for m, v in fast.items()})
+    return minutes, set(fast)
 news_view.PAIRS = PAIRS
 news_view.on_result = tg_notify.news_result
 
@@ -1198,7 +1209,7 @@ def record_and_resolve(data):
             _save_trades()
         # Telegram: news warnings, market closed / bank holiday, session closed + daily report (user)
         news_view.prepare(news, now)      # user: the news signal is worked out ahead, shown 5 min before
-        news_view.resolve_due(now, _chart_rows)   # and its result, once the news candle (+ MTG) closed
+        news_view.resolve_due(now, _news_closes)  # and its result, once the news candle (+ MTG) closed
         tg_notify.tick(now, _trades, _final, ff_calendar.off(_bd_day(now)), news,
                        lambda: signal_hours(now)["nextOpen"])
 

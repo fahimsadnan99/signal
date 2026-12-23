@@ -258,46 +258,40 @@ def get(nt, now=None):
 # ---------- result of the news signal (user, 2026-12-23: show it in its own box) ----------
 # Like a channel trade: the news minute's candle is the trade (entry = the price at the news time);
 # if it loses, the next minute is the one MTG step. win / mtgWin / loss / draw per pair.
-RESULT_AFTER = 125          # both candles have closed (the MTG candle ends 2 minutes after the news)
+RESULT_AFTER = 125          # both candles have closed (the MTG candle ends 2 minutes after the news);
+                            # worked out at once, while the live closes are still in memory
 RESULT_GIVE_UP = 30 * 60    # no prices by then: no result
 SESSION_END = 23 * 60 + 30  # user: the site's result box keeps today's news signals until the session closes (11:30 PM BD)
 
 
-def _outcome(rows, nt, way):
-    """win / mtgWin / loss / draw for one pair, or None while a candle is missing."""
-    def close(m):
-        r = rows.get(m)
-        return r[3] if r else None
-
-    def flat(m):   # one price for the whole minute: Yahoo's feed can stand still for minutes (2026-12-23 EUR/USD)
-        r = rows.get(m)
-        return not r or r[1] == r[2]
-    entry = close(nt - 60)
-    if entry is None and rows.get(nt):
-        entry = rows[nt][0]
-    c1, c2 = close(nt), close(nt + 60)
+def _outcome(closes, live, nt, way):
+    """win / mtgWin / loss / draw for one pair, or None while a price is missing.
+    closes = {minute: close}; live = minutes whose close came from the live feed (exact).
+    Entry = the close of the minute before the news (user: where the 19:29 candle closed, i.e. the
+    price at 19:30:00); trade = the news minute's close; MTG = the next minute's close."""
+    entry, c1, c2 = closes.get(nt - 60), closes.get(nt), closes.get(nt + 60)
     if entry is None or c1 is None:
         return None
     g = 1 if way == "up" else -1
     if (c1 - entry) * g > 0:
         return "win"
-    if c1 == entry:   # a real draw only when the price did move inside the minute; else the feed stood still
-        return "draw" if not flat(nt) else None
+    if c1 == entry:   # same price: a draw only if both are live prices (Yahoo's feed can stand still)
+        return "draw" if {nt - 60, nt} <= live else None
     if c2 is None:
         return None
     if c2 == c1:
-        return "draw" if not flat(nt + 60) else None
+        return "draw" if {nt, nt + 60} <= live else None
     return "mtgWin" if (c2 - c1) * g > 0 else "loss"
 
 
-def _resolve(key, rows_for, now):
+def _resolve(key, closes_for, now):
     nt = int(key)
     with _lock:
         pairs = [list(p) for p in _views[key]["pairs"]]
     out = []
     for p, way in pairs:
         try:
-            res = _outcome(rows_for(p) or {}, nt, way)
+            res = _outcome(*closes_for(p), nt, way)
         except Exception:
             res = None
         out.append([p, way, res])
@@ -316,14 +310,14 @@ def _resolve(key, rows_for, now):
 on_result = None            # set by server.py: tells the channel (tg_notify.news_result)
 
 
-def resolve_due(now, rows_for):
+def resolve_due(now, closes_for):
     """Called on every tracker pass: works out the result of a news signal once its candles closed."""
     with _lock:
         due = [k for k, v in _views.items() if v.get("shown") and v.get("results") is None
                and int(k) + RESULT_AFTER <= now and k + ":res" not in _busy]
         _busy.update(k + ":res" for k in due)
     for k in due:
-        threading.Thread(target=_resolve, args=(k, rows_for, now), daemon=True).start()
+        threading.Thread(target=_resolve, args=(k, closes_for, now), daemon=True).start()
 
 
 def results(now):
