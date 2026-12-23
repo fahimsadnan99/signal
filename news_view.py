@@ -27,10 +27,11 @@ PREP_FROM = 30 * 60         # start working on the call this long before the new
 AI_WAIT = 4 * 60            # the post waits for the AI until this long before the news, then uses the rule
 MODEL = os.environ.get("NEWS_AI_MODEL", "claude-opus-5-5")
 AI_ON = os.environ.get("NEWS_AI", "1") != "0" and bool(os.environ.get("ANTHROPIC_API_KEY"))
-MAX_PAIRS = 3               # user (final, 2026-12-23): 3 pairs; USD news = EUR/USD, USD/JPY, GBP/USD
+MAX_PAIRS = 3
+NEWS_PAIRS = ["EURUSD", "USDJPY", "GBPUSD"]   # user (2026-12-23): these three for every news, nothing else
 
 PAIRS = []                  # the site's pairs (set by server.py)
-MAIN = {                    # the pairs shown for news of each currency, most traded first
+MAIN = {                    # (not used for picking any more: NEWS_PAIRS) main pairs of each currency
     "USD": ["EURUSD", "USDJPY", "GBPUSD"],   # user: only these three for USD news
     "EUR": ["EURUSD", "EURJPY", "EURGBP", "EURAUD"],
     "GBP": ["GBPUSD", "GBPJPY", "EURGBP", "GBPAUD"],
@@ -100,7 +101,7 @@ def _pairs_for(strength):
     out, seen = [], set()
     order = list(MAIN)
     for cur in sorted(strength, key=lambda c: (-abs(strength[c]), order.index(c) if c in order else 99)):
-        for p in MAIN.get(cur, []):
+        for p in NEWS_PAIRS:
             if p in seen or (PAIRS and p not in PAIRS):
                 continue
             v = strength.get(p[:3], 0) - strength.get(p[3:], 0)
@@ -138,8 +139,8 @@ bank forecasts, whisper numbers, recent related data, and what analysts and trad
 the likely result and the market reaction. Then decide the single most likely outcome and how the
 pairs move in the first minutes after the release.
 
-You must commit to a direction for every pair you list. Pick up to {max_pairs} pairs, only from this list
-(the most traded pairs of the news currency first): {allowed}
+You must commit to a direction for every pair you list. Give each of these pairs that the news moves
+(up to {max_pairs}), and no other pair: {allowed}
 
 Finish your answer with one line of JSON and nothing after it, exactly in this form:
 {{"pairs": [{{"pair": "EURUSD", "dir": "down"}}, {{"pair": "USDJPY", "dir": "up"}}], "why": "<one short sentence in Bangla: the expected result and which currency gets stronger>"}}"""
@@ -152,10 +153,7 @@ def _ask_ai(nt, items):
     hm = lambda ts, off: time.strftime("%H:%M", time.gmtime(ts + off))
     events = "\n".join(f"- {n['cur']}: {n.get('title', '')} (forecast {n.get('forecast') or 'n/a'}, "
                        f"previous {n.get('previous') or 'n/a'})" for n in items)
-    first = []
-    for n in items:
-        first += [p for p in MAIN.get(n["cur"], []) if p not in first]
-    allowed = [p for p in first if not PAIRS or p in PAIRS]   # only the news currency's main pairs (user)
+    allowed = [p for p in NEWS_PAIRS if not PAIRS or p in PAIRS]   # the user's three pairs, for every news
     messages = [{"role": "user", "content": PROMPT.format(when_utc=hm(nt, 0), when_bd=hm(nt, BD_OFFSET), events=events,
                                                            max_pairs=MAX_PAIRS, allowed=", ".join(allowed))}]
     resp = None
