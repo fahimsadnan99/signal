@@ -22,6 +22,10 @@ import urllib.request
 import clock   # internet-corrected time, so prices land in the right 1-minute candle
 
 TRUEFX_URL = "https://webrates.truefx.com/rates/connect.html?f=csv"
+# Backup feed, free and without a key: Kraken's fiat pairs (5 decimals). Used when TrueFX stands still,
+# and its own closes let a result be compared when another feed is stuck (user, 2026-12-23).
+KRAKEN_URL = "https://api.kraken.com/0/public/Ticker?pair=EURUSD,GBPUSD,USDJPY,USDCHF,USDCAD,AUDUSD"
+KRAKEN_EVERY = 2.0
 YAHOO_URL = "https://query2.finance.yahoo.com/v7/finance/spark"
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Cache-Control": "no-cache"}
 TRUEFX_EVERY = 1.0        # seconds between TrueFX polls
@@ -35,7 +39,8 @@ KEEP_MINUTES = 240
 _lock = threading.Lock()
 _live = {}       # pair -> (price, fresh_at, seen_at, source)
 _closes = {}     # pair -> {minute: (price, seen_at, fresh_at, raw, source)}
-_status = {"truefx": 0.0, "yahoo": 0.0, "errors": {}}
+_status = {"truefx": 0.0, "yahoo": 0.0, "kraken": 0.0, "errors": {}}
+_by_src = {}     # pair -> source -> {minute: (raw price, seen_at, fresh_at)}: every feed's own closes
 _pairs = []
 _started = False
 _raw_truefx = {}   # pair -> (raw mid, seen_at)
@@ -51,7 +56,8 @@ def start(pairs):
         return
     _started = True
     _pairs[:] = list(pairs)
-    for name, every, fn in (("truefx", TRUEFX_EVERY, _poll_truefx), ("yahoo", YAHOO_EVERY, _poll_yahoo)):
+    for name, every, fn in (("truefx", TRUEFX_EVERY, _poll_truefx), ("yahoo", YAHOO_EVERY, _poll_yahoo),
+                            ("kraken", KRAKEN_EVERY, _poll_kraken)):
         threading.Thread(target=_loop, args=(name, every, fn), daemon=True, name=f"fast-{name}").start()
 
 
@@ -90,6 +96,19 @@ def _note(pair, price, fresh_at, source, raw=None):
         _live[pair] = (price, fresh_at, now, source)
         c = _closes.setdefault(pair, {})
         c[minute] = (price, now, fresh_at, price if raw is None else raw, source)
+    _note_src(pair, price if raw is None else raw, fresh_at, source)
+
+
+def _note_src(pair, raw, fresh_at, source):
+    """A feed's own close for this minute (kept per source, so two feeds never get mixed in one result)."""
+    now = clock.now()
+    minute = int(now) // 60 * 60
+    with _lock:
+        c = _by_src.setdefault(pair, {}).setdefault(source, {})
+        c[minute] = (raw, now, min(fresh_at, now))
+        if len(c) > KEEP_MINUTES:
+            for k in sorted(c)[:-KEEP_MINUTES]:
+                del c[k]
         if len(c) > KEEP_MINUTES:
             for k in sorted(c)[:-KEEP_MINUTES]:
                 del c[k]
@@ -144,6 +163,47 @@ def _fine_crosses():
             continue
         _note(pair, usd[a][0] / usd[b][0], min(usd[a][2], usd[b][2]), "truefx", usd[a][1] / usd[b][1])
         _fine[pair] = now
+
+
+def _usd_legs(legs, now):
+    """{currency: (price in USD, fresh_at)} from USD pairs {pair: price}; NZD from Yahoo's NZD/JPY."""
+    usd = {"USD": (1.0, now)}
+    for cur in ("EUR", "GBP", "AUD"):
+        if cur + "USD" in legs:
+            usd[cur] = (legs[cur + "USD"], now)
+    for cur in ("JPY", "CHF", "CAD"):
+        if "USD" + cur in legs:
+            usd[cur] = (1 / legs["USD" + cur], now)
+    nz = _raw_yahoo.get("NZDJPY")
+    if nz and "JPY" in usd and now - nz[1] < 30:
+        usd["NZD"] = (nz[0] * usd["JPY"][0], nz[1])
+    return usd
+
+
+def _poll_kraken():
+    data = json.loads(_get(KRAKEN_URL))
+    if data.get("error"):
+        raise RuntimeError(",".join(data["error"]))
+    now = clock.now()
+    legs = {}
+    for key, row in (data.get("result") or {}).items():
+        pair = key[1:4] + key[5:8] if len(key) == 8 and key[0] == "Z" else key   # ZEURZUSD -> EURUSD
+        bid, ask = float(row["b"][0]), float(row["a"][0])
+        if bid > 0 and ask > 0:
+            legs[pair] = (bid + ask) / 2
+    if not legs:
+        raise RuntimeError("Kraken answered without prices")
+    usd = _usd_legs(legs, now)
+    backup = not _truefx_ok()              # TrueFX stands still: Kraken gives the live price too
+    for pair in _pairs:
+        a, b = pair[:3], pair[3:6]
+        if a not in usd or b not in usd or (pair == "NZDJPY"):
+            continue
+        price, fresh = usd[a][0] / usd[b][0], min(usd[a][1], usd[b][1])
+        if backup:
+            _note(pair, price, fresh, "kraken")
+        else:
+            _note_src(pair, price, fresh, "kraken")
 
 
 def _truefx_ok():
@@ -232,6 +292,17 @@ def closes(pair):
             if m < now_minute and v[1] - m >= CLOSE_FROM and v[1] - v[2] <= CLOSE_MAX_AGE}
 
 
+def source_closes(pair):
+    """{source: {minute: raw close}} of every feed, each seen live in the minute's last seconds.
+    A result compares two closes of ONE source only (user, 2026-12-23)."""
+    now_minute = int(clock.now()) // 60 * 60
+    with _lock:
+        srcs = {k: dict(v) for k, v in (_by_src.get(pair) or {}).items()}
+    return {k: {m: v[0] for m, v in c.items()
+                if m < now_minute and v[1] - m >= CLOSE_FROM and v[1] - v[2] <= CLOSE_MAX_AGE}
+            for k, c in srcs.items()}
+
+
 def result_closes(pair):
     """{minute: (raw close, at, source)} for the results: the feed's own price (TrueFX: 5 decimals,
     no Yahoo offset), seen live in the minute's last seconds. A WIN / LOSS / DRAW compares two of these
@@ -246,5 +317,6 @@ def result_closes(pair):
 def status():
     now = clock.now()
     return {"truefx": round(now - _status["truefx"], 1) if _status["truefx"] else None,
+            "kraken": round(now - _status["kraken"], 1) if _status["kraken"] else None,
             "yahoo": round(now - _status["yahoo"], 1) if _status["yahoo"] else None,
             "errors": dict(_status["errors"])}

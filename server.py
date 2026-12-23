@@ -1126,26 +1126,25 @@ def _outcome(direction, entry, close):
     return "win" if (close > entry) == (direction == "up") else "loss"
 
 
-EXACT_SOURCES = ("truefx", "otc")   # 5-decimal prices seen live: two equal closes are a real DRAW
+EXACT_SOURCES = ("truefx", "kraken", "otc")   # 5-decimal prices seen live: two equal closes are a real DRAW
 
 
 def _result_sources(pair, src):
-    """Price sources for a result, best first: [(name, {minute: close})]. The live feed's own closes
-    (TrueFX raw, 5 decimals, known 1 second after the candle closes) come first, Yahoo's 1m bars last."""
+    """Price sources for a result, best first: [(name, {minute: close})]. The live feeds' own closes
+    (TrueFX raw, then Kraken: 5 decimals, known 1 second after the candle closes) come first, so when
+    one feed is stuck the next one decides; Yahoo (4 decimals) last."""
     if otc_feed.is_otc(pair):
         ts, cl = otc_feed.closes_for_results(pair)
         bars = {int(stamp) // 60 * 60: c for stamp, c in zip(ts, cl)}
         if bars:                      # the last stamp only says how far the data reaches
             del bars[max(bars)]
         return [("otc", bars)]
-    out = {}
-    for m, (price, _at, source) in fast_feed.result_closes(pair).items():
-        out.setdefault(source, {})[m] = price
+    out = fast_feed.source_closes(pair)   # each feed's own closes: TrueFX, Kraken (backup), Yahoo spark
     ts, cl = src.get(pair, ([], []))
     bars = {int(stamp) // 60 * 60: c for stamp, c in zip(ts, cl)}
     if bars:                          # a Yahoo bar is final only once a later bar exists
         del bars[max(bars)]
-    return [(k, out[k]) for k in ("truefx", "yahoo") if k in out] + [("yahoo-1m", bars)]
+    return [(k, out[k]) for k in ("truefx", "kraken", "yahoo") if out.get(k)] + [("yahoo-1m", bars)]
 
 
 def compare_closes(sources, a, b, direction):
@@ -1153,13 +1152,16 @@ def compare_closes(sources, a, b, direction):
     are always compared like with like; None while no source has both: the result waits (user,
     2026-12-23: no WIN / LOSS / MTG until the prices can be compared). Equal prices are a DRAW only on
     an exact (5-decimal, live) source; on Yahoo's 4-decimal or frozen feed they wait for a better one."""
+    draw = None
     for name, closes in sources:
         if a in closes and b in closes:
             x, y = closes[a], closes[b]
-            if x == y and name not in EXACT_SOURCES:
+            if x == y:                # a feed can stand still: another live feed that moved decides
+                if name in EXACT_SOURCES and draw is None:
+                    draw = ("draw", x, y)
                 continue
             return _outcome(direction, x, y), x, y
-    return None
+    return draw
 
 
 def record_and_resolve(data):
