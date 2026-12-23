@@ -1514,7 +1514,7 @@ function renderNewsResults(data) {   // news signal result box (user, 2026-12-23
   const list = data.newsResults || [], box = $("nres");
   box.hidden = !list.length;
   if (!list.length) return;
-  const LBL = { win: ["WIN", "win"], mtgWin: ["WIN · MTG", "win"], loss: ["LOSS", "loss"], draw: ["DRAW", "draw"], none: ["—", "none"] };
+  const LBL = { win: ["WIN", "win"], mtgWin: ["WIN · MTG", "win"], loss: ["LOSS", "loss"], draw: ["DRAW", "draw"], none: ["ডেটা নেই", "none"] };
   $("nres-list").innerHTML = list.map(n => {
     const done = n.pairs.filter(p => p[2] && p[2] !== "none" && p[2] !== "draw");
     const wins = done.filter(p => p[2] === "win" || p[2] === "mtgWin").length;

@@ -52,6 +52,10 @@ status = {"error": None, "ai": AI_ON}
 # it is kept here so the site's history shows it and its result (user).
 SEED = {"1798032600": {"pairs": [["EURUSD", "down"], ["USDJPY", "up"], ["GBPUSD", "down"], ["AUDUSD", "down"]],
                        "why": "", "by": "manual", "ready": True, "shown": True,
+                       # results: USD/JPY and GBP/USD from the candles; EUR/USD from the user (Yahoo's price stood
+                       # still that minute); AUD/USD: no usable price
+                       "results": [["EURUSD", "down", "win"], ["USDJPY", "up", "win"], ["GBPUSD", "down", "mtgWin"],
+                                   ["AUDUSD", "down", "none"]],
                        "news": ["USD Core PCE Price Index m/m", "USD Final GDP q/q", "CAD GDP m/m"]}}
 
 
@@ -256,7 +260,7 @@ def get(nt, now=None):
 # if it loses, the next minute is the one MTG step. win / mtgWin / loss / draw per pair.
 RESULT_AFTER = 125          # both candles have closed (the MTG candle ends 2 minutes after the news)
 RESULT_GIVE_UP = 30 * 60    # no prices by then: no result
-SHOW_RESULTS = 24 * 3600    # the site's result box keeps a news this long (user: today's are in the history)
+SESSION_END = 23 * 60 + 30  # user: the site's result box keeps today's news signals until the session closes (11:30 PM BD)
 
 
 def _outcome(rows, nt, way):
@@ -264,6 +268,10 @@ def _outcome(rows, nt, way):
     def close(m):
         r = rows.get(m)
         return r[3] if r else None
+
+    def flat(m):   # one price for the whole minute: Yahoo's feed can stand still for minutes (2026-12-23 EUR/USD)
+        r = rows.get(m)
+        return not r or r[1] == r[2]
     entry = close(nt - 60)
     if entry is None and rows.get(nt):
         entry = rows[nt][0]
@@ -273,11 +281,13 @@ def _outcome(rows, nt, way):
     g = 1 if way == "up" else -1
     if (c1 - entry) * g > 0:
         return "win"
-    if c1 == entry:
-        return "draw"
+    if c1 == entry:   # a real draw only when the price did move inside the minute; else the feed stood still
+        return "draw" if not flat(nt) else None
     if c2 is None:
         return None
-    return "mtgWin" if (c2 - c1) * g > 0 else "draw" if c2 == c1 else "loss"
+    if c2 == c1:
+        return "draw" if not flat(nt + 60) else None
+    return "mtgWin" if (c2 - c1) * g > 0 else "loss"
 
 
 def _resolve(key, rows_for, now):
@@ -317,12 +327,17 @@ def resolve_due(now, rows_for):
 
 
 def results(now):
-    """News signals shown in the last SHOW_RESULTS, newest first, with their result once known:
-    [{"t", "news": [...], "pairs": [[pair, way, result or None]]}]."""
+    """Today's news signals (Bangladesh day), newest first, with their result once known, until the
+    session closes at SESSION_END: [{"t", "news": [...], "pairs": [[pair, way, result or None]]}]."""
+    bd = time.gmtime(now + BD_OFFSET)
+    if bd.tm_hour * 60 + bd.tm_min >= SESSION_END:
+        return []
+    today = time.strftime("%Y-%m-%d", bd)
     out = []
     with _lock:
         for k, v in sorted(_views.items(), key=lambda kv: -int(kv[0])):
-            if v.get("shown") and now - SHOW_RESULTS < int(k) <= now:
+            if (v.get("shown") and int(k) <= now
+                    and time.strftime("%Y-%m-%d", time.gmtime(int(k) + BD_OFFSET)) == today):
                 res = v.get("results") or [[p, w, None] for p, w in v["pairs"]]
                 out.append({"t": int(k), "news": list(v.get("news") or []), "pairs": [list(r) for r in res]})
     return out
