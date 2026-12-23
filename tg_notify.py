@@ -517,7 +517,7 @@ def news_caption(nt, items, view):
             f"{rows}{why}{LINE}\n📩 @TraderSadnan")
 
 
-NEWS_RESULT = {"win": "✅ WIN", "mtgWin": "✅ WIN (MTG)", "loss": "❌ LOSS", "draw": "➖ DRAW"}
+NEWS_RESULT = {"win": "✅ WIN", "loss": "❌ LOSS", "draw": "➖ DRAW"}   # no MTG for the news signal (user)
 
 
 def news_result(nt, view):
@@ -527,7 +527,7 @@ def news_result(nt, view):
     rows = [r for r in view.get("results") or [] if r[2] in NEWS_RESULT]
     if not rows or not _mark(f"newsres:{nt}"):
         return
-    wins = sum(1 for r in rows if r[2] in ("win", "mtgWin"))
+    wins = sum(1 for r in rows if r[2] == "win")
     text = (f"📊 <b>নিউজ সিগন্যাল রেজাল্ট — {_hm(nt)}</b> 🇧🇩\n{LINE}\n" +
             "".join(f"{_flags(p)} <b>{p[:3]}/{p[3:6]}</b> {'⬆️' if w == 'up' else '⬇️'} — {NEWS_RESULT[r]}\n" for p, w, r in rows) +
             f"{LINE}\n🏆 {len(rows)}টার মধ্যে <b>{wins}টা WIN</b>\n📩 @TraderSadnan")
