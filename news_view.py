@@ -52,9 +52,9 @@ status = {"error": None, "ai": AI_ON}
 # it is kept here so the site's history shows it and its result (user).
 SEED = {"1798032600": {"pairs": [["EURUSD", "down"], ["USDJPY", "up"], ["GBPUSD", "down"], ["AUDUSD", "down"]],
                        "why": "", "by": "manual", "ready": True, "shown": True,
-                       # results: USD/JPY and GBP/USD from the candles; EUR/USD from the user (Yahoo's price stood
-                       # still that minute); AUD/USD: no usable price
-                       "results": [["EURUSD", "down", "win"], ["USDJPY", "up", "win"], ["GBPUSD", "down", "mtgWin"],
+                       # results: USD/JPY from the candles; EUR/USD and GBP/USD as the user saw them on the chart
+                       # (Yahoo's prices that minute were wrong); AUD/USD: no usable price
+                       "results": [["EURUSD", "down", "win"], ["USDJPY", "up", "win"], ["GBPUSD", "down", "win"],
                                    ["AUDUSD", "down", "none"]],
                        "news": ["USD Core PCE Price Index m/m", "USD Final GDP q/q", "CAD GDP m/m"]}}
 
