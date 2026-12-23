@@ -245,7 +245,7 @@ def card_with_time(path, hhmm):
             img.paste(g, (x, TIME_CY - g.height // 2), g)   # all glyphs share one height: centred on the bar
             x += g.width + (6 if ch != ":" else 4)
         buf = io.BytesIO()
-        img.save(buf, "JPEG", quality=90)
+        img.save(buf, "JPEG", quality=82)   # ~100 KB: quicker upload, looks the same
         return buf.getvalue()
     except Exception:
         return None

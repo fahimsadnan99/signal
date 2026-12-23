@@ -1144,7 +1144,7 @@ def record_and_resolve(data):
                 })
                 tg_notify.signal(_trades[-1], r["score"])
                 changed = True
-            if sec >= LOCK_FROM + 4:      # last lock pass of the minute: the channel gets the strongest one now
+            if sec >= LOCK_FROM + 4:      # last lock pass of the minute: the channel gets the strongest of :50-:54 (user)
                 tg_notify.flush(entry)
 
         for t in _trades:

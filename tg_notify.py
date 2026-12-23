@@ -27,15 +27,14 @@ Messages go out on a background thread, so a slow Telegram never delays the sign
   python3 tg_notify.py pin     -> posts the signal-hours picture again and pins it (also done once by itself)
 """
 
+import http.client
 import json
 import os
 import queue
 import sys
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import uuid
 from pathlib import Path
 
@@ -149,22 +148,43 @@ RESULT_TEXT = {
 }
 
 
+_conn = None
+_conn_lock = threading.Lock()
+
+
+def _post(method, body, ctype, timeout=30):
+    """POST to the Bot API over one kept-open HTTPS connection (no new TLS handshake for every message,
+    user: signals as fast as possible). Reconnects once if the old connection was closed."""
+    global _conn
+    with _conn_lock:
+        for attempt in (0, 1):
+            try:
+                if _conn is None:
+                    _conn = http.client.HTTPSConnection("api.telegram.org", timeout=timeout)
+                _conn.request("POST", f"/bot{TOKEN}/{method}", body=body,
+                              headers={"Content-Type": ctype, "Connection": "keep-alive"})
+                r = _conn.getresponse()
+                data = r.read()
+                if r.getheader("Connection", "").lower() == "close":
+                    _conn.close()
+                    _conn = None
+                return json.loads(data.decode())   # Telegram explains errors in the body (wrong chat id, not admin...)
+            except (http.client.HTTPException, OSError, ValueError):
+                try:
+                    _conn.close()
+                except Exception:
+                    pass
+                _conn = None
+                if attempt:
+                    raise
+
+
 def _api(method, params=None):
-    url = f"https://api.telegram.org/bot{TOKEN}/{method}"
-    data = urllib.parse.urlencode(params or {}).encode()
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=15) as r:
-            return json.loads(r.read().decode())
-    except urllib.error.HTTPError as e:   # Telegram explains the problem in the body (wrong chat id, not admin...)
-        try:
-            return json.loads(e.read().decode())
-        except Exception:
-            raise e
+    return _post(method, urllib.parse.urlencode(params or {}).encode(), "application/x-www-form-urlencoded", 15)
 
 
 def _api_file(method, params, field, name, data, more=()):
     """POST with uploaded files (multipart/form-data): (field, name, data), plus `more` such tuples."""
-    url = f"https://api.telegram.org/bot{TOKEN}/{method}"
     b = uuid.uuid4().hex
     body = b""
     for k, v in params.items():
@@ -173,15 +193,7 @@ def _api_file(method, params, field, name, data, more=()):
         body += (f'--{b}\r\nContent-Disposition: form-data; name="{fld}"; filename="{nm}"\r\n'
                  f"Content-Type: application/octet-stream\r\n\r\n").encode() + dat + b"\r\n"
     body += f"--{b}--\r\n".encode()
-    req = urllib.request.Request(url, data=body, headers={"Content-Type": f"multipart/form-data; boundary={b}"})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return json.loads(r.read().decode())
-    except urllib.error.HTTPError as e:
-        try:
-            return json.loads(e.read().decode())
-        except Exception:
-            raise e
+    return _post(method, body, f"multipart/form-data; boundary={b}")
 
 
 def _card_ids():
@@ -234,6 +246,8 @@ def _card_job(t):
     if CARDS and path.exists():
         timed = tg_chart.card_with_time(path, _hm(t["entryTime"]))   # user: the entry time on the card
         if timed and _photo(t["id"], cap, data=timed, name="card.jpg"):
+            # how early the card reached the channel (see it with: journalctl -u signal | grep telegram)
+            print(f"telegram: {p} card posted {t['entryTime'] - clock.now():.1f} s before entry", flush=True)
             return
         if _photo(t["id"], cap, path=path):                          # no Pillow: the card without the time
             return
@@ -281,7 +295,9 @@ def _run():
     while True:
         job = _q.get()
         try:
-            if callable(job[0]):
+            if job[0] is _api:           # connection warm-up: its answer does not matter
+                _api(*job[1:])
+            elif callable(job[0]):
                 job[0](*job[1:])
             else:
                 _send(*job)
@@ -491,6 +507,9 @@ def _hours_job():
             status["error"] = "pin: " + str(res.get("description"))
 
 
+_warm = 0
+
+
 def tick(now, trades, final_of, holiday, news, next_open):
     """Called on every tracker pass (server.py): news warnings, market-closed / bank-holiday notices
     and the daily report (user, 2026-12-23). Cheap when there is nothing to send."""
@@ -498,6 +517,10 @@ def tick(now, trades, final_of, holiday, news, next_open):
     _news = list(news or [])
     if not enabled:
         return
+    global _warm
+    if 25 <= now % 60 < 48 and now - _warm > 50 and TG_FROM <= _bd_min(now + 60) < TG_TO:
+        _warm = now                      # wake the Telegram connection before the :50 lock: the card goes out quicker
+        _push(_api, "getMe")
     if NOTICES and _mark("hours:v1"):    # once: the pinned signal-hours post
         _push(_hours_job)
     m, day = _bd_min(now), _bd_day(now)
