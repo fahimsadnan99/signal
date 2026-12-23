@@ -38,6 +38,7 @@ import clock      # internet-corrected time for candle boundaries (this PC ran 0
 import fast_feed  # live prices 1-3 s fresh (TrueFX + Yahoo without old cached copies)
 import ff_calendar  # Forex Factory: London / New York bank holidays = market off, red news = warning
 import otc_feed   # optional Quotex OTC prices (off unless QUOTEX_EMAIL / QUOTEX_PASSWORD are set)
+import tg_notify  # optional: send each locked signal + its result to a Telegram channel (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID)
 
 PORT = int(os.environ.get("PORT", "8000"))
 HOST = os.environ.get("HOST", "127.0.0.1")   # VPS: HOST=0.0.0.0 (or keep 127.0.0.1 behind nginx)
@@ -1122,6 +1123,7 @@ def record_and_resolve(data):
                     "entryTime": entry, "entryPrice": None,
                     "r1": "pending", "r1Price": None, "r2": "pending", "r2Price": None,
                 })
+                tg_notify.signal(_trades[-1])
                 changed = True
 
         for t in _trades:
@@ -1155,6 +1157,15 @@ def record_and_resolve(data):
                         t[res] = "void"
                 changed = True
         if changed:
+            if tg_notify.enabled:
+                for t in _trades[-20:]:
+                    if t.get("rule") != RULE_VERSION:
+                        continue
+                    final = _final(t)
+                    if final == "mtgPending":
+                        tg_notify.mtg(t)
+                    elif final in tg_notify.RESULT_TEXT:
+                        tg_notify.result(t, final)
             del _trades[:-RESULTS_KEEP]
             _save_trades()
 
