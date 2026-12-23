@@ -8,8 +8,8 @@ Off unless both are set (in /etc/signal.env on the VPS):
 Optional:
   TELEGRAM_ONLY_SUPER=1                 send only SUPER signals
   TELEGRAM_RESULTS=0                    do not send the results (WIN / LOSS)
-  TELEGRAM_STICKER_UP=<file_id>         sticker posted just before every UP signal   (get the id with:
-  TELEGRAM_STICKER_DOWN=<file_id>       sticker posted just before every DOWN signal  python3 tg_notify.py stickers)
+  TELEGRAM_STICKER_UP=<file_id>         sticker posted when an UP trade starts (:00)  (get the id with:
+  TELEGRAM_STICKER_DOWN=<file_id>       sticker posted when a DOWN trade starts      python3 tg_notify.py stickers)
   TELEGRAM_STICKER_SUPER_UP=<file_id>   fiery sticker for SUPER signals (falls back to the UP / DOWN sticker)
   TELEGRAM_STICKER_SUPER_DOWN=<file_id>
   TELEGRAM_STICKER_WIN=<file_id>        sticker with every WIN (first trade or MTG)
@@ -34,6 +34,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import clock      # same corrected clock the server locks signals with
+
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 CHAT = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 ONLY_SUPER = os.environ.get("TELEGRAM_ONLY_SUPER", "0").strip() == "1"
@@ -46,6 +48,8 @@ STICKER = {"up": os.environ.get("TELEGRAM_STICKER_UP", "").strip(),
            "win": os.environ.get("TELEGRAM_STICKER_WIN", "").strip(),
            "loss": os.environ.get("TELEGRAM_STICKER_LOSS", "").strip()}
 BD_OFFSET = 6 * 3600
+REPLY = os.environ.get("TELEGRAM_REPLY", "0").strip() == "1"   # user: MTG / result as plain posts, not replies quoting the signal
+STICKER_LEAD = 0.4   # seconds: the entry sticker is sent this much before the minute starts, so it lands on :00
 
 enabled = bool(TOKEN and CHAT)
 status = {"enabled": enabled, "sent": 0, "error": None}
@@ -55,6 +59,7 @@ _msg_id = {}      # trade id -> Telegram message id (a result replies to its sig
 _done = set()     # trade ids whose result was already sent
 _mtg = set()      # trade ids whose MTG call was already sent
 _sent = set()     # trade ids whose signal went out from this run (MTG + result only follow these)
+_minutes = set()  # entry minutes that already have a signal in the channel (user: one signal at a time)
 _worker = None
 _worker_lock = threading.Lock()
 
@@ -93,7 +98,7 @@ def _signal_text(t):
             f"⌛ মেয়াদ: ১ মিনিট\n"
             f"🔁 হারলে পরের মিনিটে একই দিকে ১টা MTG\n"
             + (f"🧠 {logics}\n" if logics else "") +
-            "\n— Trader Sadnan")
+            "\n— @TraderSadnan")   # user: their Telegram username, tap to message them
 
 
 RESULT_TEXT = {
@@ -169,12 +174,16 @@ def wanted(t):
 
 def signal(t):
     """Call once, right when a signal is locked."""
-    if wanted(t):
+    if wanted(t) and t["entryTime"] not in _minutes:   # the server locks the strongest first, so that one goes
+        _minutes.add(t["entryTime"])
         _sent.add(t["id"])
+        _push(t["id"], _signal_text(t))      # the signal text first, ~2-10 s before the entry minute
         st = (t.get("super") and STICKER.get("super" + t["dir"])) or STICKER.get(t["dir"])
-        if st:   # one worker sends in order: the sticker, then the signal text
-            _push(None, None, None, st)
-        _push(t["id"], _signal_text(t))
+        if st:   # then the UP / DOWN sticker right when the entry minute starts (user: "enter now" cue)
+            delay = max(0.0, t["entryTime"] - clock.now() - STICKER_LEAD)
+            timer = threading.Timer(delay, _push, args=(None, None, None, st))
+            timer.daemon = True
+            timer.start()
 
 
 def mtg(t):
@@ -183,10 +192,10 @@ def mtg(t):
         return
     _mtg.add(t["id"])
     if STICKER.get("mtg"):
-        _push(None, None, _msg_id.get(t["id"]), STICKER["mtg"])
+        _push(None, None, (_msg_id.get(t["id"]) if REPLY else None), STICKER["mtg"])
     arrow = "🟢 ⬆️ UP" if t["dir"] == "up" else "🔴 ⬇️ DOWN"
     _push(None, f"🔁 <b>MTG নিন — এখনই</b>\n💱 {_pair(t['pair'])} · একই দিকে {arrow}\n⌛ মেয়াদ: ১ মিনিট",
-          _msg_id.get(t["id"]))
+          (_msg_id.get(t["id"]) if REPLY else None))
 
 
 def result(t, final):
@@ -195,10 +204,11 @@ def result(t, final):
         return   # a signal locked before a restart gets no MTG / result message (its signal never went out)
     _done.add(t["id"])
     st = STICKER.get({"win": "win", "mtgWin": "win", "mtgLoss": "loss"}.get(final, ""))
-    if st:
-        _push(None, None, _msg_id.get(t["id"]), st)
-    text = f"{RESULT_TEXT[final]}\n💱 {_pair(t['pair'])} · {_hm(t['entryTime'])}"
-    _push(None, text, _msg_id.get(t["id"]))
+    if st:   # user: the WIN / LOSS sticker says it all - no extra result text
+        _push(None, None, (_msg_id.get(t["id"]) if REPLY else None), st)
+        return
+    text = f"{RESULT_TEXT[final]}\n💱 {_pair(t['pair'])} · {_hm(t['entryTime'])}"   # draw, or no sticker set
+    _push(None, text, (_msg_id.get(t["id"]) if REPLY else None))
 
 
 def _cli():
