@@ -418,3 +418,76 @@ def render_notice(kind, title, sub, lines, big=None, big_size=110):
     buf = io.BytesIO()
     out.save(buf, "PNG", optimize=True)
     return buf.getvalue()
+
+
+def _flag(img, cur, size, xy):
+    """Round currency flag (tg_cards/flags/USD.png ...) at xy (top-left), size px."""
+    _paste(img, FLAGS / f"{cur}.png", (size, size), xy)
+
+
+def render_news_signal(hhmm, items, pairs):
+    """News signal picture (user, 2026-12-23), posted 5 minutes before a red news: the news, its time in
+    Bangladesh, and a plain UP / DOWN for each pair. English only (Bangla goes in the caption).
+    items = [{"cur", "title", "forecast", "previous"}], pairs = [["EURUSD", "down"], ...]. PNG or None."""
+    if not available or not pairs:
+        return None
+    gold = (255, 196, 0)
+    img = Image.new("RGB", (W * S, H * S), (9, 14, 22))
+    d = ImageDraw.Draw(img, "RGBA")
+    for i in range(24):                                  # soft gold glow, top left
+        d.ellipse([(-600 + i * 24) * S, (-420 + i * 16) * S, (520 - i * 24) * S, (560 - i * 16) * S], fill=gold + (3,))
+    d.rectangle([0, 0, W * S, 8 * S], fill=gold)
+    d.rectangle([0, (H - 8) * S, W * S, H * S], fill=gold)
+
+    # head: title on the left, the news time (BD) in a box on the right
+    _rr(d, (40, 34, 268, 76), 21, fill=gold)
+    _text(d, (154, 55), "HIGH IMPACT NEWS", _font(20), (20, 14, 0), "mm")
+    _text(d, (40, 132), "NEWS SIGNAL", _font(84, True), (255, 255, 255), "lm", 3)
+    _rr(d, (880, 30, 1160, 168), 24, fill=(255, 255, 255, 14), outline=gold + (200,), width=3 * S)
+    _text(d, (1020, 56), "NEWS TIME", _font(20), gold, "mm")
+    _text(d, (1020, 108), hhmm, _font(70, True), (255, 255, 255), "mm", 2)
+    _text(d, (1020, 150), "BANGLADESH TIME", _font(17), (200, 208, 224), "mm")
+
+    # the news
+    y = 196
+    for n in items[:3]:
+        _flag(img, n.get("cur", ""), 40, (40, y))
+        title = f"{n.get('cur', '')}  ·  {n.get('title', '')}"
+        f = _font(28)
+        while d.textlength(title, font=f) / S > 700 and len(title) > 10:
+            title = title[:-2]
+        _text(d, (96, y + 20), title, f, (255, 255, 255), "lm")
+        fc, pv = n.get("forecast"), n.get("previous")
+        if fc or pv:
+            _text(d, (1160, y + 20), f"F {fc or '-'}   P {pv or '-'}", _font(22), (170, 180, 200), "rm")
+        y += 52
+    if len(items) > 3:
+        _text(d, (96, y + 8), f"+{len(items) - 3} MORE", _font(20), (170, 180, 200), "lm")
+
+    # the pairs: two per row
+    pairs = pairs[:4]
+    top = 356 if len(pairs) > 2 else 400
+    cw, ch, gap = 548, 104, 24
+    for i, (p, way) in enumerate(pairs):
+        x0 = 40 + (i % 2) * (cw + gap) if len(pairs) > 1 else (W - cw) / 2
+        y0 = top + (i // 2) * (ch + 14)
+        up = way == "up"
+        col = GREEN if up else RED
+        _rr(d, (x0, y0, x0 + cw, y0 + ch), 26, fill=col + (26,), outline=col + (190,), width=3 * S)
+        _flag(img, p[:3], 56, (x0 + 22, y0 + 28))
+        _flag(img, p[3:6], 56, (x0 + 58, y0 + 28))
+        _text(d, (x0 + 132, y0 + ch / 2), f"{p[:3]}/{p[3:6]}", _font(46, True), (255, 255, 255), "lm", 2)
+        bx = x0 + cw - 206
+        _rr(d, (bx, y0 + 18, x0 + cw - 18, y0 + ch - 18), 20, fill=col)
+        _arrow(d, bx + 40, y0 + ch / 2 + (6 if up else -6), up, 20, (255, 255, 255))
+        _text(d, (bx + 68, y0 + ch / 2), "UP" if up else "DOWN", _font(44, True), (255, 255, 255), "lm")
+
+    f = _font(26)
+    _text(d, (40, H - 44), "@TraderSadnan", f, (255, 255, 255), "lm")
+    _text(d, (40 + d.textlength("@TraderSadnan", font=f) / S + 16, H - 44), "·  NEWS SIGNAL  ·  BD TIME",
+          _font(22), gold, "lm")
+    _paste(img, LOGO, (110, 62), (W - 150, H - 76))
+    out = img.resize((W, H), Image.LANCZOS)
+    buf = io.BytesIO()
+    out.save(buf, "PNG", optimize=True)
+    return buf.getvalue()

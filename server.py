@@ -38,6 +38,7 @@ import clock      # internet-corrected time for candle boundaries (this PC ran 0
 import fast_feed  # live prices 1-3 s fresh (TrueFX + Yahoo without old cached copies)
 import ff_calendar  # Forex Factory: London / New York bank holidays = market off, red news = warning
 import otc_feed   # optional Quotex OTC prices (off unless QUOTEX_EMAIL / QUOTEX_PASSWORD are set)
+import news_view  # news signal: UP / DOWN per pair 5 min before red news (AI with ANTHROPIC_API_KEY, else forecast vs previous)
 import tg_notify  # optional: send each locked signal + its result to a Telegram channel (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID)
 
 PORT = int(os.environ.get("PORT", "8000"))
@@ -232,6 +233,7 @@ def _chart_rows(pair):
 
 
 tg_notify.rows_for = _chart_rows
+news_view.PAIRS = PAIRS
 
 
 def _build_candles(pair, rows, live_price, now, otc=False):
@@ -1190,7 +1192,9 @@ def record_and_resolve(data):
             del _trades[:-RESULTS_KEEP]
             _save_trades()
         # Telegram: news warnings, market closed / bank holiday, session closed + daily report (user)
-        tg_notify.tick(now, _trades, _final, ff_calendar.off(_bd_day(now)), ff_calendar.news(now, 3 * 3600),
+        news = ff_calendar.news(now, 3 * 3600)
+        news_view.prepare(news, now)      # user: the news signal is worked out ahead, shown 5 min before
+        tg_notify.tick(now, _trades, _final, ff_calendar.off(_bd_day(now)), news,
                        lambda: signal_hours(now)["nextOpen"])
 
 
@@ -1300,6 +1304,10 @@ def build_api():
     data["lockFrom"] = LOCK_FROM
     data["hours"] = signal_hours(data["serverTime"])
     data["news"] = ff_calendar.news(data["serverTime"])   # red news: the page warns 20 min before to 20 min after
+    for n in data["news"]:                                 # news signal: UP / DOWN per pair from 5 min before (user)
+        view = news_view.get(n["t"], data["serverTime"])
+        if view:
+            n["view"] = view["pairs"]
     return json.dumps(_public(data), separators=(",", ":")).encode()
 
 

@@ -738,6 +738,15 @@
   @media (max-width: 640px) { .news-warn { grid-template-columns: 1fr auto; gap: 10px; padding: 12px 12px 13px 14px; }
     .nw-ic { display: none; } .nw-title { font-size: 14px; } .nw-timer { width: 64px; height: 64px; } .nw-timer b { font-size: 13.5px; }
     .nw-chip { font-size: 11px; } .nw-steps { font-size: 10px; } }
+  /* news signal (user, 2026-12-23): UP / DOWN per pair from 5 min before the news */
+  .nw-sig { margin-top: 10px; padding: 9px 10px 10px; border-radius: 14px; background: rgba(255, 196, 0, .07); border: 1px solid rgba(255, 196, 0, .35); }
+  .nw-sig-h { font: 700 10.5px "JetBrains Mono", monospace; letter-spacing: 1.6px; color: #ffc400; margin-bottom: 7px; }
+  .nw-sig-h small { color: var(--dim); letter-spacing: .5px; font-weight: 600; margin-left: 6px; }
+  .nw-sig-row { display: flex; flex-wrap: wrap; gap: 7px; }
+  .nw-pair { display: inline-flex; align-items: center; gap: 8px; padding: 5px 6px 5px 11px; border-radius: 11px; font: 700 13.5px "JetBrains Mono", monospace; color: #fff;
+    background: rgba(var(--pc), .12); border: 1px solid rgba(var(--pc), .55); }
+  .nw-pair.up { --pc: 34, 230, 87; } .nw-pair.down { --pc: 255, 59, 59; }
+  .nw-pair b { padding: 3px 9px; border-radius: 8px; background: rgb(var(--pc)); color: #fff; font-size: 12.5px; letter-spacing: .5px; }
   .ho-next { margin-top: 4px; font-size: 13.5px; padding: 6px 14px; border-radius: 99px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line); }
   .ho-next b { color: var(--gold); }
   .ses { position: relative; padding: 8px 11px 9px; border-radius: 12px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line); overflow: hidden; min-width: 0; }
@@ -2035,7 +2044,8 @@ function renderNews() {
   const now = Date.now() / 1000 + clockSkew;
   if (DEMO === "news") {   // news at a moment that moves so all 3 states show in turn
     const phase = Math.floor(Date.now() / 6000) % 3, t = Math.floor(now / 60) * 60 + [13 * 60, -5 * 60, -21 * 60][phase];
-    list = [{ t, cur: "USD", title: "Core PCE Price Index m/m" }, { t, cur: "USD", title: "Final GDP q/q" }, { t, cur: "CAD", title: "GDP m/m" }];
+    const view = [["EURUSD", "down"], ["USDJPY", "up"], ["GBPUSD", "down"]];
+    list = [{ t, cur: "USD", title: "Core PCE Price Index m/m", view }, { t, cur: "USD", title: "Final GDP q/q", view }, { t, cur: "CAD", title: "GDP m/m", view }];
   }
   const groups = {};   // news at the same moment are shown together
   list.forEach(n => (groups[n.t] = groups[n.t] || []).push(n));
@@ -2050,7 +2060,8 @@ function renderNews() {
   if (!state) { box._key = ""; return; }
   // end of the current step and its length, for the countdown ring
   const [end, len] = state === "warn" ? [t0, NEWS_BEFORE] : state === "live" ? [t0 + NEWS_AFTER, NEWS_AFTER] : [t0 + NEWS_AFTER + NEWS_OK, NEWS_OK];
-  const key = state + t0;
+  const view = (groups[t0].find(n => n.view) || {}).view;   // news signal (from 5 min before the news)
+  const key = state + t0 + (view ? JSON.stringify(view) : "");
   if (box._key !== key) {   // build once per state; the timer below updates every second
     box._key = key;
     box.className = "news-warn " + state;
@@ -2064,7 +2075,9 @@ function renderNews() {
     }[state];
     box.innerHTML = `<div class="nw-ic">${head[0]}</div>
       <div><div class="nw-tag"><i></i>${head[1]}</div><div class="nw-title">${head[2]}</div>
-        ${state === "ok" ? "" : `<div class="nw-chips">${chips}</div>`}${steps}</div>
+        ${state === "ok" ? "" : `<div class="nw-chips">${chips}</div>`}${steps}${state !== "ok" && view ? `<div class="nw-sig">
+          <div class="nw-sig-h">📢 NEWS SIGNAL<small>${at(t0)} BD</small></div><div class="nw-sig-row">${view.map(([p, d]) =>
+          `<span class="nw-pair ${d === "up" ? "up" : "down"}">${esc(p.slice(0, 3))}/${esc(p.slice(3, 6))}<b>${d === "up" ? "▲ UP" : "▼ DOWN"}</b></span>`).join("")}</div></div>` : ""}</div>
       <div class="nw-timer"><svg viewBox="0 0 76 76"><circle class="trk" cx="38" cy="38" r="32"/><circle class="bar" cx="38" cy="38" r="32"/></svg>
         <div><b id="nw-clock">--:--</b><small>${state === "ok" ? "" : "বাকি"}</small></div></div>`;
   }

@@ -56,6 +56,8 @@ fi
 echo "==> Pillow (pictures for the Telegram result chart; without it the channel gets stickers only)"
 if [ "$PY" = "$VENV/bin/python" ]; then
   "$VENV/bin/pip" install -q --upgrade pillow || echo "!! Could not install Pillow - no result charts."
+  echo "==> anthropic (news signal by AI; used only when ANTHROPIC_API_KEY is set in /etc/signal.env)"
+  "$VENV/bin/pip" install -q --upgrade anthropic || echo "!! Could not install anthropic - news signal uses the forecast rule."
 else
   apt-get install -y python3-pil || echo "!! Could not install Pillow - no result charts."
 fi
@@ -81,6 +83,10 @@ QUOTEX_PASSWORD=
 # TELEGRAM_STICKER_LOSS=
 # TELEGRAM_CARDS=0      (signal as plain text, no picture card)
 # TELEGRAM_CHARTS=0     (no result chart)
+# News signal 5 min before red news (UP / DOWN per pair). With an Anthropic API key the AI reads
+# the forecasts and what analysts say (a few cents per news); without it: forecast vs previous.
+# ANTHROPIC_API_KEY=
+# NEWS_AI=0             (no AI, forecast vs previous only)
 ENV
 fi
 chmod 600 /etc/signal.env

@@ -40,6 +40,7 @@ from pathlib import Path
 
 import clock      # same corrected clock the server locks signals with
 import tg_chart   # result chart picture (needs Pillow; skipped without it)
+import news_view  # news signal: which way the pairs go, 5 min before red news
 
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 CHAT = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
@@ -507,6 +508,15 @@ def _hours_job():
             status["error"] = "pin: " + str(res.get("description"))
 
 
+def news_caption(nt, items, view):
+    rows = "".join(f"{_flags(p)} <b>{p[:3]}/{p[3:6]}</b> — {'⬆️ <b>UP</b>' if d == 'up' else '⬇️ <b>DOWN</b>'}\n"
+                   for p, d in view["pairs"])
+    news = "".join(f"📰 {n.get('cur', '')} · {n.get('title', '')}\n" for n in items[:4])
+    why = f"📌 {view['why']}\n" if view.get("why") else ""
+    return (f"📢 <b>নিউজ সিগন্যাল</b>\n{LINE}\n🕒 নিউজ: <b>{_hm(nt)}</b> (BD টাইম) 🇧🇩\n{news}{LINE}\n"
+            f"{rows}{why}{LINE}\n📩 @TraderSadnan")
+
+
 _warm = 0
 
 
@@ -561,6 +571,17 @@ def tick(now, trades, final_of, holiday, news, next_open):
                    f"🕒 নিউজ: <b>{_hm(nt)}</b> 🇧🇩\n" + "".join(f"📰 {x}\n" for x in titles[:4]) +
                    f"⛔ <b>{a} – {b}</b> ট্রেড করবেন না।\nএই সময়ে চ্যানেলে কোনো সিগন্যাল আসবে না।\n{LINE}\n📩 @TraderSadnan")
             _push(_picture_job, png, cap)
+    if NOTICES and not off:
+        # user: 5 minutes before each red news, a picture with the news, its BD time and UP / DOWN per pair
+        for nt, items in sorted(groups.items()):
+            sec = (nt + BD_OFFSET) % 86400
+            if not (nt - news_view.POST_BEFORE <= now < nt - 60 and TG_FROM * 60 < sec + NEWS_GAP and sec - NEWS_GAP < TG_TO * 60):
+                continue
+            view = news_view.get(nt, now)
+            if not view or not _mark(f"newsview:{nt}"):
+                continue
+            png = tg_chart.render_news_signal(_hm(nt), items, view["pairs"])
+            _push(_picture_job, png, news_caption(nt, items, view))
     if not off and m >= TG_TO and f"close:{day}" not in (_done_keys if _done_keys is not None else _posted()):
         # user: after 11:30 PM no new signal; once the last channel signal's result (MTG too) is in,
         # say the session is closed for today, then send the daily report

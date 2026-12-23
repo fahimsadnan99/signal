@@ -27,6 +27,7 @@ KEEP_DAYS = 60
 
 _lock = threading.Lock()
 _state = {"fetched": 0, "holidays": {}, "events": []}   # events: high-impact only
+VERSION = 2              # 2: events carry forecast / previous (an older saved file is read again once)
 _status = {"error": None}
 MANUAL = {d.strip() for d in os.environ.get("OFF_DATES", "").split(",") if d.strip()}
 
@@ -34,6 +35,8 @@ MANUAL = {d.strip() for d in os.environ.get("OFF_DATES", "").split(",") if d.str
 def _load():
     try:
         _state.update(json.loads(FILE.read_text(encoding="utf-8")))
+        if _state.get("v") != VERSION:
+            _state["fetched"] = 0
     except (FileNotFoundError, ValueError):
         pass
 
@@ -59,7 +62,8 @@ def _fetch():
                 t = int(datetime.fromisoformat(date).timestamp())
             except ValueError:
                 continue
-            news.append({"t": t, "cur": cur, "title": e.get("title", "")})
+            news.append({"t": t, "cur": cur, "title": e.get("title", ""),     # forecast / previous: the news signal (news_view)
+                         "forecast": str(e.get("forecast") or ""), "previous": str(e.get("previous") or "")})
     return hol, news
 
 
@@ -74,6 +78,7 @@ def _merge(hol, news):
             old = [n for n in _state["events"] if not (lo - 86400 <= n["t"] <= hi + 86400) and n["t"] > now - 14 * 86400]
             _state["events"] = sorted(old + news, key=lambda n: n["t"])
         _state["fetched"] = now
+        _state["v"] = VERSION
         _save()
 
 

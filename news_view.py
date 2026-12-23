@@ -1,0 +1,240 @@
+"""News signal (user, 2026-12-23): 5 minutes before every red (high-impact) news the channel and the
+site say which way the pairs go, e.g. "EUR/USD DOWN, USD/JPY UP". The user wants a plain call, with
+no "maybe" or "not sure" on it.
+
+How the call is made:
+* With ANTHROPIC_API_KEY in /etc/signal.env (and the `anthropic` package), Claude reads the latest
+  forecasts and what analysts and traders say about the news (web search) and gives the call.
+  This costs a few cents per news. NEWS_AI=0 switches it off.
+* Without a key, or if that fails: the Forex Factory forecast against the previous value. Forecast
+  higher than previous -> the currency stronger (for unemployment / jobless claims: lower is
+  stronger). Forecast equal to previous, or no numbers (a speech): no call, nothing is posted.
+
+The call is worked out from PREP_FROM before the news and kept in data/news_view.json, so a restart
+does not ask again.
+"""
+import json
+import os
+import re
+import threading
+import time
+from pathlib import Path
+
+FILE = Path(__file__).parent / "data" / "news_view.json"
+BD_OFFSET = 6 * 3600
+POST_BEFORE = 5 * 60        # user: post 5 minutes before the news
+PREP_FROM = 30 * 60         # start working on the call this long before the news
+AI_WAIT = 4 * 60            # the post waits for the AI until this long before the news, then uses the rule
+MODEL = os.environ.get("NEWS_AI_MODEL", "claude-opus-5-5")
+AI_ON = os.environ.get("NEWS_AI", "1") != "0" and bool(os.environ.get("ANTHROPIC_API_KEY"))
+MAX_PAIRS = 4
+
+PAIRS = []                  # the site's pairs (set by server.py)
+MAIN = {                    # the pairs shown for news of each currency, most traded first
+    "USD": ["EURUSD", "USDJPY", "GBPUSD", "AUDUSD"],
+    "EUR": ["EURUSD", "EURJPY", "EURGBP", "EURAUD"],
+    "GBP": ["GBPUSD", "GBPJPY", "EURGBP", "GBPAUD"],
+    "JPY": ["USDJPY", "EURJPY", "GBPJPY", "AUDJPY"],
+    "CAD": ["USDCAD", "CADJPY", "EURCAD", "AUDCAD"],
+    "AUD": ["AUDUSD", "AUDJPY", "EURAUD", "AUDCAD"],
+    "NZD": ["NZDUSD", "NZDJPY", "AUDNZD", "EURNZD"],
+    "CHF": ["USDCHF", "EURCHF", "CHFJPY", "GBPCHF"],
+}
+LOWER_IS_GOOD = re.compile(r"unemployment|jobless|claims", re.I)
+
+_lock = threading.Lock()
+_views = {}                 # str(news time) -> {"pairs": [[pair, "up"|"down"], ...], "why": str, "by": "ai"|"rule", "ready": bool}
+_busy = set()
+status = {"error": None, "ai": AI_ON}
+
+
+def _load():
+    try:
+        _views.update(json.loads(FILE.read_text(encoding="utf-8")))
+    except (FileNotFoundError, ValueError):
+        pass
+
+
+def _save():
+    cut = time.time() - 3 * 86400
+    with _lock:
+        for k in [k for k in _views if int(k) < cut]:
+            del _views[k]
+        data = json.dumps(_views, ensure_ascii=False)
+    try:
+        FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = FILE.with_suffix(".tmp")
+        tmp.write_text(data, encoding="utf-8")
+        tmp.replace(FILE)
+    except OSError:
+        pass
+
+
+_load()
+
+
+def _num(s):
+    m = re.search(r"-?\d+(?:\.\d+)?", str(s or "").replace(",", ""))
+    if not m:
+        return None
+    v = float(m.group())
+    unit = str(s).strip()[-1:].upper()
+    return v * {"K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12}.get(unit, 1)
+
+
+def _pairs_for(strength):
+    """{"USD": 1, "CAD": -1} -> [["EURUSD", "down"], ["USDJPY", "up"], ...]: the main pairs of each
+    currency that moved; a pair is left out when both its currencies point the same way."""
+    out, seen = [], set()
+    order = list(MAIN)
+    for cur in sorted(strength, key=lambda c: (-abs(strength[c]), order.index(c) if c in order else 99)):
+        for p in MAIN.get(cur, []):
+            if p in seen or (PAIRS and p not in PAIRS):
+                continue
+            v = strength.get(p[:3], 0) - strength.get(p[3:], 0)
+            if v:
+                seen.add(p)
+                out.append([p, "up" if v > 0 else "down"])
+    return out[:MAX_PAIRS]
+
+
+def rule(items):
+    """The call from the Forex Factory forecast against the previous value (no AI)."""
+    strength = {}
+    for n in items:
+        f, p = _num(n.get("forecast")), _num(n.get("previous"))
+        if f is None or p is None or f == p:
+            continue
+        up = (f > p) != bool(LOWER_IS_GOOD.search(n.get("title", "")))
+        strength[n["cur"]] = strength.get(n["cur"], 0) + (1 if up else -1)
+    strength = {c: (1 if v > 0 else -1) for c, v in strength.items() if v}
+    pairs = _pairs_for(strength)
+    if not pairs:
+        return None
+    strong = [c for c, v in strength.items() if v > 0]
+    weak = [c for c, v in strength.items() if v < 0]
+    text = " · ".join(([f"{'/'.join(strong)} শক্ত"] if strong else []) + ([f"{'/'.join(weak)} দুর্বল"] if weak else []))
+    return {"pairs": pairs, "why": text, "by": "rule"}
+
+
+PROMPT = """You are a forex news analyst for a Bangladeshi binary-options signal channel (1-minute trades).
+High-impact news comes out at {when_utc} UTC ({when_bd} Bangladesh time):
+{events}
+
+Search the web now for the latest expectations for these releases: the consensus forecast, the range of
+bank forecasts, whisper numbers, recent related data, and what analysts and traders are saying about
+the likely result and the market reaction. Then decide the single most likely outcome and how the
+pairs move in the first minutes after the release.
+
+You must commit to a direction for every pair you list. Pick 2 to {max_pairs} pairs, only from this list
+(the most traded pairs of the news currency first): {allowed}
+
+Finish your answer with one line of JSON and nothing after it, exactly in this form:
+{{"pairs": [{{"pair": "EURUSD", "dir": "down"}}, {{"pair": "USDJPY", "dir": "up"}}], "why": "<one short sentence in Bangla: the expected result and which currency gets stronger>"}}"""
+
+
+def _ask_ai(nt, items):
+    import anthropic   # only needed when the AI is on (pip install anthropic in the venv)
+
+    client = anthropic.Anthropic()
+    hm = lambda ts, off: time.strftime("%H:%M", time.gmtime(ts + off))
+    events = "\n".join(f"- {n['cur']}: {n.get('title', '')} (forecast {n.get('forecast') or 'n/a'}, "
+                       f"previous {n.get('previous') or 'n/a'})" for n in items)
+    first = []
+    for n in items:
+        first += [p for p in MAIN.get(n["cur"], []) if p not in first]
+    allowed = first + [p for p in PAIRS if p not in first]
+    messages = [{"role": "user", "content": PROMPT.format(when_utc=hm(nt, 0), when_bd=hm(nt, BD_OFFSET), events=events,
+                                                           max_pairs=MAX_PAIRS, allowed=", ".join(allowed))}]
+    resp = None
+    for _ in range(4):   # a web-search turn can pause: send it back so it finishes
+        resp = client.beta.messages.create(
+            model=MODEL,
+            max_tokens=16000,
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+            output_config={"effort": "high"},
+            tools=[{"type": "web_search_20260318", "name": "web_search", "max_uses": 8}],
+            messages=messages,
+        )
+        if resp.stop_reason != "pause_turn":
+            break
+        messages = messages + [{"role": "assistant", "content": resp.content}]
+    if resp.stop_reason == "refusal":
+        raise RuntimeError("AI declined")
+    text = "".join(b.text for b in resp.content if b.type == "text")
+    return parse_ai(text, allowed)
+
+
+def parse_ai(text, allowed):
+    """The last JSON line of the AI's answer -> a view, checked against the pairs we trade."""
+    found = re.findall(r"\{.*\}", text or "")
+    if not found:
+        raise ValueError("no JSON in the AI answer")
+    data = json.loads(found[-1])
+    pairs, seen = [], set()
+    for x in data.get("pairs") or []:
+        p = str(x.get("pair", "")).upper().replace("/", "")
+        d = str(x.get("dir", "")).lower()
+        if p in allowed and p not in seen and d in ("up", "down"):
+            seen.add(p)
+            pairs.append([p, d])
+    if not pairs:
+        raise ValueError("no usable pair in the AI answer")
+    return {"pairs": pairs[:MAX_PAIRS], "why": str(data.get("why") or "")[:200], "by": "ai"}
+
+
+def _work(nt, items):
+    key = str(nt)
+    base = rule(items)
+    with _lock:
+        if base and key not in _views:
+            _views[key] = dict(base, ready=not AI_ON)
+    view = None
+    if AI_ON:
+        try:
+            view = _ask_ai(nt, items)
+            status["error"] = None
+        except Exception as exc:   # no package, network, odd answer: the rule's call stays
+            status["error"] = f"{type(exc).__name__}: {str(exc)[:120]}"
+            print(f"news_view: AI call failed for {key}: {status['error']}", flush=True)
+    with _lock:
+        if view:
+            _views[key] = dict(view, ready=True)
+        elif key in _views:
+            _views[key]["ready"] = True
+        _busy.discard(key)
+        v = _views.get(key)
+    _save()
+    print(f"news_view: {time.strftime('%H:%M', time.gmtime(nt + BD_OFFSET))} BD -> "
+          f"{v['pairs'] if v else 'no call'} ({v['by'] if v else '-'})", flush=True)
+
+
+def prepare(news, now):
+    """Called on every tracker pass: starts working on the call for news coming within PREP_FROM
+    (once per news; a call already on disk is not asked for again)."""
+    groups = {}
+    for n in news or []:
+        groups.setdefault(n["t"], []).append(n)
+    for nt, items in groups.items():
+        key = str(nt)
+        if not (nt - PREP_FROM <= now < nt - 60):
+            continue
+        with _lock:
+            if key + ":tried" in _busy or (key in _views and _views[key].get("ready")):
+                continue
+            _busy.update((key, key + ":tried"))
+        threading.Thread(target=_work, args=(nt, items), daemon=True).start()
+
+
+def get(nt, now=None):
+    """The call for the news at `nt` once it may be shown (POST_BEFORE before the news), else None.
+    It waits for the AI until AI_WAIT before the news, then the rule's call is used."""
+    now = time.time() if now is None else now
+    if now < nt - POST_BEFORE:
+        return None
+    with _lock:
+        v = _views.get(str(nt))
+        if not v or (not v.get("ready") and now < nt - AI_WAIT):
+            return None
+        return {"pairs": [list(p) for p in v["pairs"]], "why": v.get("why", ""), "by": v.get("by")}
