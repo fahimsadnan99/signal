@@ -54,6 +54,7 @@ _q = queue.Queue()
 _msg_id = {}      # trade id -> Telegram message id (a result replies to its signal)
 _done = set()     # trade ids whose result was already sent
 _mtg = set()      # trade ids whose MTG call was already sent
+_sent = set()     # trade ids whose signal went out from this run (MTG + result only follow these)
 _worker = None
 _worker_lock = threading.Lock()
 
@@ -169,6 +170,7 @@ def wanted(t):
 def signal(t):
     """Call once, right when a signal is locked."""
     if wanted(t):
+        _sent.add(t["id"])
         st = (t.get("super") and STICKER.get("super" + t["dir"])) or STICKER.get(t["dir"])
         if st:   # one worker sends in order: the sticker, then the signal text
             _push(None, None, None, st)
@@ -177,7 +179,7 @@ def signal(t):
 
 def mtg(t):
     """Call when the first trade lost: the MTG (same side, next minute) starts now."""
-    if not wanted(t) or t["id"] in _mtg or time.time() - t.get("entryTime", 0) > 180:
+    if t["id"] not in _sent or t["id"] in _mtg or time.time() - t.get("entryTime", 0) > 180:
         return
     _mtg.add(t["id"])
     if STICKER.get("mtg"):
@@ -189,11 +191,8 @@ def mtg(t):
 
 def result(t, final):
     """Call with the trade's final result; sends once, and only for signals locked in this run."""
-    if not (RESULTS and wanted(t)) or t["id"] in _done or final not in RESULT_TEXT:
-        return
-    if time.time() - t.get("entryTime", 0) > 900:
-        _done.add(t["id"])   # old trade (e.g. from before a restart): no result message
-        return
+    if not RESULTS or t["id"] not in _sent or t["id"] in _done or final not in RESULT_TEXT:
+        return   # a signal locked before a restart gets no MTG / result message (its signal never went out)
     _done.add(t["id"])
     st = STICKER.get({"win": "win", "mtgWin": "win", "mtgLoss": "loss"}.get(final, ""))
     if st:
