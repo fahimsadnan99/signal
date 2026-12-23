@@ -27,11 +27,11 @@ PREP_FROM = 30 * 60         # start working on the call this long before the new
 AI_WAIT = 4 * 60            # the post waits for the AI until this long before the news, then uses the rule
 MODEL = os.environ.get("NEWS_AI_MODEL", "claude-opus-5-5")
 AI_ON = os.environ.get("NEWS_AI", "1") != "0" and bool(os.environ.get("ANTHROPIC_API_KEY"))
-MAX_PAIRS = 4               # user: 4 pairs fill the picture nicely (today's first one had 3)
+MAX_PAIRS = 3               # user (final, 2026-12-23): 3 pairs; USD news = EUR/USD, USD/JPY, GBP/USD
 
 PAIRS = []                  # the site's pairs (set by server.py)
 MAIN = {                    # the pairs shown for news of each currency, most traded first
-    "USD": ["EURUSD", "USDJPY", "GBPUSD", "USDCHF"],   # AUD/USD out (user, 2026-12-23)
+    "USD": ["EURUSD", "USDJPY", "GBPUSD"],   # user: only these three for USD news
     "EUR": ["EURUSD", "EURJPY", "EURGBP", "EURAUD"],
     "GBP": ["GBPUSD", "GBPJPY", "EURGBP", "GBPAUD"],
     "JPY": ["USDJPY", "EURJPY", "GBPJPY", "AUDJPY"],
@@ -138,7 +138,7 @@ bank forecasts, whisper numbers, recent related data, and what analysts and trad
 the likely result and the market reaction. Then decide the single most likely outcome and how the
 pairs move in the first minutes after the release.
 
-You must commit to a direction for every pair you list. Pick 2 to {max_pairs} pairs, only from this list
+You must commit to a direction for every pair you list. Pick up to {max_pairs} pairs, only from this list
 (the most traded pairs of the news currency first): {allowed}
 
 Finish your answer with one line of JSON and nothing after it, exactly in this form:
@@ -155,7 +155,7 @@ def _ask_ai(nt, items):
     first = []
     for n in items:
         first += [p for p in MAIN.get(n["cur"], []) if p not in first]
-    allowed = first + [p for p in PAIRS if p not in first]
+    allowed = [p for p in first if not PAIRS or p in PAIRS]   # only the news currency's main pairs (user)
     messages = [{"role": "user", "content": PROMPT.format(when_utc=hm(nt, 0), when_bd=hm(nt, BD_OFFSET), events=events,
                                                            max_pairs=MAX_PAIRS, allowed=", ".join(allowed))}]
     resp = None
