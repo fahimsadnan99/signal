@@ -215,6 +215,25 @@ def get_candles(pair, live_price, now):
     return _build_candles(pair, rows, live_price, now)
 
 
+def _chart_rows(pair):
+    """1-minute candles for the Telegram result chart (called on the Telegram thread)."""
+    if otc_feed.is_otc(pair):
+        return otc_feed.ohlc_1m(pair)
+    try:
+        rows = _fetch_candles(pair)
+    except Exception:
+        hit = _candle_cache.get(pair)
+        rows = dict(hit[1]) if hit else {}
+    for m, v in fast_feed.closes(pair).items():   # live closes fill minutes Yahoo has only one tick for
+        r = rows.get(m)
+        if not r or r[1] == r[2]:
+            rows[m] = [v[0]] * 4
+    return rows
+
+
+tg_notify.rows_for = _chart_rows
+
+
 def _build_candles(pair, rows, live_price, now, otc=False):
     cur = int(now) // 60 * 60
     minutes = [cur - 60 * k for k in range(CANDLES - 1, -1, -1)]
@@ -1123,8 +1142,10 @@ def record_and_resolve(data):
                     "entryTime": entry, "entryPrice": None,
                     "r1": "pending", "r1Price": None, "r2": "pending", "r2Price": None,
                 })
-                tg_notify.signal(_trades[-1])
+                tg_notify.signal(_trades[-1], r["score"])
                 changed = True
+            if sec >= LOCK_FROM + 4:      # last lock pass of the minute: the channel gets the strongest one now
+                tg_notify.flush(entry)
 
         for t in _trades:
             if t["r2"] != "pending":

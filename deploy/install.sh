@@ -23,7 +23,7 @@ command -v apt-get >/dev/null || { echo "This script is for Ubuntu/Debian (apt-g
 
 echo "==> Installing python3 and git"
 apt-get update -y
-apt-get install -y python3 python3-venv git curl
+apt-get install -y python3 python3-venv git curl fonts-dejavu-core
 
 id signal >/dev/null 2>&1 || useradd --system --home-dir "$DIR" --shell /usr/sbin/nologin signal
 
@@ -53,6 +53,12 @@ if python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)'; t
 else
   echo "!! Python is older than 3.12 - OTC signals need Ubuntu 24.04 / Debian 13 or newer. Real-market signals still work."
 fi
+echo "==> Pillow (pictures for the Telegram result chart; without it the channel gets stickers only)"
+if [ "$PY" = "$VENV/bin/python" ]; then
+  "$VENV/bin/pip" install -q --upgrade pillow || echo "!! Could not install Pillow - no result charts."
+else
+  apt-get install -y python3-pil || echo "!! Could not install Pillow - no result charts."
+fi
 if [ ! -f /etc/signal.env ]; then
   cat > /etc/signal.env <<'ENV'
 # Quotex login for OTC signals. Fill both lines, then: systemctl restart signal
@@ -73,6 +79,8 @@ QUOTEX_PASSWORD=
 # TELEGRAM_STICKER_MTG=
 # TELEGRAM_STICKER_WIN=
 # TELEGRAM_STICKER_LOSS=
+# TELEGRAM_CARDS=0      (signal as plain text, no picture card)
+# TELEGRAM_CHARTS=0     (no result chart)
 ENV
 fi
 chmod 600 /etc/signal.env

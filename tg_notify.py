@@ -15,6 +15,8 @@ Optional:
   TELEGRAM_STICKER_WIN=<file_id>        sticker with every WIN (first trade or MTG)
   TELEGRAM_STICKER_LOSS=<file_id>       sticker with every LOSS (MTG lost too)
   TELEGRAM_STICKER_MTG=<file_id>        sticker posted when the first trade loses (take the MTG, same side)
+  TELEGRAM_CARDS=0                      signal as plain text, without the picture card (tg_cards/PAIR-dir-super.jpg)
+  TELEGRAM_CHARTS=0                     no result chart (the last candles, arrow on the trade candle) with WIN / LOSS
 
 The bot must be an admin of the channel (with "Post messages").
 Messages go out on a background thread, so a slow Telegram never delays the signals.
@@ -33,8 +35,11 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
+from pathlib import Path
 
 import clock      # same corrected clock the server locks signals with
+import tg_chart   # result chart picture (needs Pillow; skipped without it)
 
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 CHAT = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
@@ -49,6 +54,11 @@ STICKER = {"up": os.environ.get("TELEGRAM_STICKER_UP", "").strip(),
            "loss": os.environ.get("TELEGRAM_STICKER_LOSS", "").strip()}
 BD_OFFSET = 6 * 3600
 REPLY = os.environ.get("TELEGRAM_REPLY", "0").strip() == "1"   # user: MTG / result as plain posts, not replies quoting the signal
+CARDS = os.environ.get("TELEGRAM_CARDS", "1").strip() != "0"    # user: signal as a picture card, text as its caption
+CHARTS = os.environ.get("TELEGRAM_CHARTS", "1").strip() != "0"  # user: chart with the WIN / LOSS
+CARD_DIR = Path(__file__).parent / "tg_cards"
+CARD_IDS = Path(__file__).parent / "data" / "tg_cards.json"     # card file -> Telegram file_id (upload each card once)
+rows_for = None   # set by server.py: pair -> {minute: [o, h, l, c]} (1-minute candles for the result chart)
 STICKER_LEAD = 0.4   # seconds: the entry sticker is sent this much before the minute starts, so it lands on :00
 
 enabled = bool(TOKEN and CHAT)
@@ -77,6 +87,18 @@ def _pair(p):
     return name + (" (OTC)" if otc else "")
 
 
+FLAG = {"EUR": "🇪🇺", "USD": "🇺🇸", "GBP": "🇬🇧", "JPY": "🇯🇵", "AUD": "🇦🇺", "CAD": "🇨🇦", "CHF": "🇨🇭",
+        "NZD": "🇳🇿", "SGD": "🇸🇬", "HKD": "🇭🇰", "CNY": "🇨🇳", "INR": "🇮🇳", "TRY": "🇹🇷", "ZAR": "🇿🇦",
+        "MXN": "🇲🇽", "BRL": "🇧🇷", "NOK": "🇳🇴", "SEK": "🇸🇪", "DKK": "🇩🇰", "PLN": "🇵🇱", "BDT": "🇧🇩"}
+
+
+def _flags(p):
+    """Flags of the two currencies, e.g. AUDJPY -> 🇦🇺🇯🇵 (user); 💱 when one is unknown."""
+    p = p[:-4] if p.endswith("_otc") else p
+    a, b = FLAG.get(p[:3]), FLAG.get(p[3:6])
+    return a + b if a and b and len(p) == 6 else "💱"
+
+
 def _hm(ts):
     return time.strftime("%H:%M", time.gmtime(ts + BD_OFFSET))
 
@@ -86,19 +108,25 @@ def _logics(t):
     return ", ".join(LOGIC[k] for k in keys if k in LOGIC)
 
 
+LINE = "━━━━━━━━━━━━━━━━"
+
+
 def _signal_text(t):
+    """Signal post (user, 2026-12-23): divider lines, big coloured direction, flags + bold pair,
+    bold entry time, strength as stars instead of logic names, @TraderSadnan at the end."""
     up = t["dir"] == "up"
-    head = "🔥 <b>SUPER SIGNAL</b> 🔥" if t.get("super") else "🔔 <b>NEW SIGNAL</b>"
-    arrow = "🟢 ⬆️ <b>UP (CALL)</b>" if up else "🔴 ⬇️ <b>DOWN (PUT)</b>"
-    logics = _logics(t)
-    return (f"{head}\n\n"
-            f"💱 <b>{_pair(t['pair'])}</b>\n"
-            f"{arrow}\n"
-            f"⏰ এন্ট্রি: <b>{_hm(t['entryTime'])}</b> (বাংলাদেশ সময়)\n"
-            f"⌛ মেয়াদ: ১ মিনিট\n"
-            f"🔁 হারলে পরের মিনিটে একই দিকে ১টা MTG\n"
-            + (f"🧠 {logics}\n" if logics else "") +
-            "\n— @TraderSadnan")   # user: their Telegram username, tap to message them
+    head = "🔥🔥 <b>SUPER SIGNAL</b> 🔥🔥" if t.get("super") else "🔔 <b>NEW SIGNAL</b> 🔔"
+    arrow = "🟢🟢 <b>UP ⬆️ CALL</b>" if up else "🔴🔴 <b>DOWN ⬇️ PUT</b>"
+    stars = max(1, min(5, int(t.get("stars") or 0)))
+    return (f"{head}\n{LINE}\n"
+            f"{_flags(t['pair'])} <b>{_pair(t['pair'])}</b>\n"
+            f"{arrow}\n{LINE}\n"
+            f"⏰ এন্ট্রি: <b>{_hm(t['entryTime'])}</b> 🇧🇩\n"
+            f"⌛ মেয়াদ: <b>১ মিনিট</b>\n"
+            f"🔁 MTG: <b>১ ধাপ, একই দিকে</b>\n"
+            f"💪 শক্তি: {'⭐' * stars}\n"
+            f"⚠️ পেয়ারের রিটার্ন <b>৮০% বা বেশি</b> থাকলে তবেই নিন\n{LINE}\n"   # user: take it only at 80%+ payout
+            "📩 @TraderSadnan")   # user: their Telegram username, tap to message them
 
 
 RESULT_TEXT = {
@@ -121,6 +149,94 @@ def _api(method, params=None):
             return json.loads(e.read().decode())
         except Exception:
             raise e
+
+
+def _api_file(method, params, field, name, data):
+    """POST with one uploaded file (multipart/form-data)."""
+    url = f"https://api.telegram.org/bot{TOKEN}/{method}"
+    b = uuid.uuid4().hex
+    body = b""
+    for k, v in params.items():
+        body += f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+    body += (f'--{b}\r\nContent-Disposition: form-data; name="{field}"; filename="{name}"\r\n'
+             f"Content-Type: application/octet-stream\r\n\r\n").encode() + data + f"\r\n--{b}--\r\n".encode()
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": f"multipart/form-data; boundary={b}"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        try:
+            return json.loads(e.read().decode())
+        except Exception:
+            raise e
+
+
+def _card_ids():
+    try:
+        return json.loads(CARD_IDS.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+def _photo(key, caption, path=None, data=None, name="chart.png"):
+    """Send a picture with an HTML caption. A card file is uploaded once, then sent by its file_id.
+    Returns True when it went out."""
+    params = {"chat_id": CHAT, "parse_mode": "HTML"}
+    if caption:
+        params["caption"] = caption
+    ids = _card_ids() if path else {}
+    for attempt in range(3):
+        try:
+            if path and ids.get(path.name):
+                res = _api("sendPhoto", dict(params, photo=ids[path.name]))
+                if not res.get("ok"):          # file_id no longer valid: upload the file again
+                    ids.pop(path.name, None)
+                    continue
+            else:
+                res = _api_file("sendPhoto", params, "photo", path.name if path else name,
+                                path.read_bytes() if path else data)
+            if res.get("ok"):
+                if key:
+                    _msg_id[key] = res["result"]["message_id"]
+                if path:
+                    ids[path.name] = res["result"]["photo"][-1]["file_id"]
+                    CARD_IDS.parent.mkdir(parents=True, exist_ok=True)
+                    CARD_IDS.write_text(json.dumps(ids), encoding="utf-8")
+                status["sent"] += 1
+                status["error"] = None
+                return True
+            status["error"] = res.get("description", "unknown error")
+            return False
+        except Exception as exc:
+            status["error"] = _hide(exc)
+            time.sleep(2 + attempt * 3)
+    return False
+
+
+def _card_job(t):
+    """Signal as its picture card with the text as caption (user); plain text if there is no card."""
+    text = _signal_text(t)
+    p = t["pair"][:-4] if t["pair"].endswith("_otc") else t["pair"]
+    path = CARD_DIR / f"{p}-{t['dir']}-{1 if t.get('super') else 0}.jpg"
+    if CARDS and path.exists():
+        timed = tg_chart.card_with_time(path, _hm(t["entryTime"]))   # user: the entry time on the card
+        if timed and _photo(t["id"], text, data=timed, name="card.jpg"):
+            return
+        if _photo(t["id"], text, path=path):                          # no Pillow: the card without the time
+            return
+    _send(t["id"], text)
+
+
+def _chart_job(t, final):
+    """Result chart: the last candles with an arrow on the trade candle (user)."""
+    try:
+        rows = rows_for(t["pair"]) if rows_for else {}
+        png = tg_chart.render(t, final, rows or {})
+    except Exception as exc:
+        status["error"] = _hide(exc)
+        return
+    if png:
+        _photo(None, None, data=png)
 
 
 def _send(key, text, reply_to=None, sticker=None):
@@ -152,7 +268,10 @@ def _run():
     while True:
         job = _q.get()
         try:
-            _send(*job)
+            if callable(job[0]):
+                job[0](*job[1:])
+            else:
+                _send(*job)
         except Exception as exc:
             status["error"] = _hide(exc)
 
@@ -172,18 +291,46 @@ def wanted(t):
     return enabled and (t.get("super") or not ONLY_SUPER)
 
 
-def signal(t):
-    """Call once, right when a signal is locked."""
-    if wanted(t) and t["entryTime"] not in _minutes:   # the server locks the strongest first, so that one goes
-        _minutes.add(t["entryTime"])
-        _sent.add(t["id"])
-        _push(t["id"], _signal_text(t))      # the signal text first, ~2-10 s before the entry minute
-        st = (t.get("super") and STICKER.get("super" + t["dir"])) or STICKER.get(t["dir"])
-        if st:   # then the UP / DOWN sticker right when the entry minute starts (user: "enter now" cue)
-            delay = max(0.0, t["entryTime"] - clock.now() - STICKER_LEAD)
-            timer = threading.Timer(delay, _push, args=(None, None, None, st))
-            timer.daemon = True
-            timer.start()
+_cand = {}        # entry minute -> [(rank, trade)] locked for it, waiting for the choice
+DECIDE_AT = 57.6  # second of the minute when the choice is made at the latest (signals lock from :50 to :58)
+
+
+def _rank(t, score):
+    return (1 if t.get("super") else 0, score or 0, t.get("stars") or 0)   # SUPER is always priority 1
+
+
+def signal(t, score=0):
+    """Call once, right when a signal is locked. Only ONE signal per entry minute goes to the channel
+    (user): a SUPER signal goes at once; otherwise the strongest of the minute is chosen after the last lock."""
+    if not wanted(t) or t["entryTime"] in _minutes:
+        return
+    entry = t["entryTime"]
+    first = entry not in _cand
+    _cand.setdefault(entry, []).append((_rank(t, score), t))
+    if t.get("super"):
+        flush(entry)
+    elif first:
+        timer = threading.Timer(max(0.0, entry - 60 + DECIDE_AT - clock.now()), flush, args=(entry,))
+        timer.daemon = True
+        timer.start()
+
+
+def flush(entry):
+    """Send the strongest signal locked for this entry minute (once)."""
+    with _worker_lock:
+        if entry in _minutes or not _cand.get(entry):
+            return
+        _minutes.add(entry)
+        t = max(_cand.pop(entry), key=lambda c: c[0])[1]
+    for old in [m for m in _cand if m < entry - 600]:
+        _cand.pop(old, None)
+    _sent.add(t["id"])
+    _push(_card_job, t)                  # the signal (card + text) first, before the entry minute
+    st = (t.get("super") and STICKER.get("super" + t["dir"])) or STICKER.get(t["dir"])
+    if st:   # then the UP / DOWN sticker right when the entry minute starts (user: "enter now" cue)
+        timer = threading.Timer(max(0.0, entry - clock.now() - STICKER_LEAD), _push, args=(None, None, None, st))
+        timer.daemon = True
+        timer.start()
 
 
 def mtg(t):
@@ -193,8 +340,9 @@ def mtg(t):
     _mtg.add(t["id"])
     if STICKER.get("mtg"):
         _push(None, None, (_msg_id.get(t["id"]) if REPLY else None), STICKER["mtg"])
-    arrow = "🟢 ⬆️ UP" if t["dir"] == "up" else "🔴 ⬇️ DOWN"
-    _push(None, f"🔁 <b>MTG নিন — এখনই</b>\n💱 {_pair(t['pair'])} · একই দিকে {arrow}\n⌛ মেয়াদ: ১ মিনিট",
+    arrow = "🟢 <b>UP ⬆️</b>" if t["dir"] == "up" else "🔴 <b>DOWN ⬇️</b>"
+    _push(None, f"🔁 <b>MTG নিন — এখনই</b>\n{LINE}\n{_flags(t['pair'])} <b>{_pair(t['pair'])}</b> · একই দিকে {arrow}\n"
+                f"⌛ মেয়াদ: <b>১ মিনিট</b>",
           (_msg_id.get(t["id"]) if REPLY else None))
 
 
@@ -206,9 +354,11 @@ def result(t, final):
     st = STICKER.get({"win": "win", "mtgWin": "win", "mtgLoss": "loss"}.get(final, ""))
     if st:   # user: the WIN / LOSS sticker says it all - no extra result text
         _push(None, None, (_msg_id.get(t["id"]) if REPLY else None), st)
-        return
-    text = f"{RESULT_TEXT[final]}\n💱 {_pair(t['pair'])} · {_hm(t['entryTime'])}"   # draw, or no sticker set
-    _push(None, text, (_msg_id.get(t["id"]) if REPLY else None))
+    else:
+        text = f"{RESULT_TEXT[final]}\n{_flags(t['pair'])} <b>{_pair(t['pair'])}</b> · {_hm(t['entryTime'])}"   # draw, or no sticker set
+        _push(None, text, (_msg_id.get(t["id"]) if REPLY else None))
+    if CHARTS and tg_chart.available:   # then the chart: which candle it was, with an arrow (user)
+        _push(_chart_job, dict(t), final)   # a copy: the trade dict keeps changing
 
 
 def _cli():
