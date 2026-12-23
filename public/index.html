@@ -738,15 +738,57 @@
   @media (max-width: 640px) { .news-warn { grid-template-columns: 1fr auto; gap: 10px; padding: 12px 12px 13px 14px; }
     .nw-ic { display: none; } .nw-title { font-size: 14px; } .nw-timer { width: 64px; height: 64px; } .nw-timer b { font-size: 13.5px; }
     .nw-chip { font-size: 11px; } .nw-steps { font-size: 10px; } }
-  /* news signal (user, 2026-12-23): UP / DOWN per pair from 5 min before the news */
-  .nw-sig { margin-top: 10px; padding: 9px 10px 10px; border-radius: 14px; background: rgba(255, 196, 0, .07); border: 1px solid rgba(255, 196, 0, .35); }
-  .nw-sig-h { font: 700 10.5px "JetBrains Mono", monospace; letter-spacing: 1.6px; color: #ffc400; margin-bottom: 7px; }
-  .nw-sig-h small { color: var(--dim); letter-spacing: .5px; font-weight: 600; margin-left: 6px; }
-  .nw-sig-row { display: flex; flex-wrap: wrap; gap: 7px; }
-  .nw-pair { display: inline-flex; align-items: center; gap: 8px; padding: 5px 6px 5px 11px; border-radius: 11px; font: 700 13.5px "JetBrains Mono", monospace; color: #fff;
-    background: rgba(var(--pc), .12); border: 1px solid rgba(var(--pc), .55); }
-  .nw-pair.up { --pc: 34, 230, 87; } .nw-pair.down { --pc: 255, 59, 59; }
-  .nw-pair b { padding: 3px 9px; border-radius: 8px; background: rgb(var(--pc)); color: #fff; font-size: 12.5px; letter-spacing: .5px; }
+  /* news signal (user, 2026-12-23): UP / DOWN per pair from 5 min before the news, as cards */
+  .nw-sig { grid-column: 1 / -1; position: relative; margin-top: 2px; padding: 12px 12px 13px; border-radius: 16px; overflow: hidden;
+    background: radial-gradient(120% 160% at 0% 0%, rgba(255, 196, 0, .16), transparent 55%), linear-gradient(180deg, rgba(26, 22, 8, .75), rgba(12, 14, 22, .85));
+    border: 1px solid rgba(255, 196, 0, .45); box-shadow: 0 0 0 1px rgba(255, 196, 0, .06), 0 10px 30px rgba(0, 0, 0, .3), inset 0 1px 0 rgba(255, 255, 255, .05); }
+  .nw-sig::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, transparent, #ffc400, transparent); }
+  .nw-sig-h { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .nw-sig-h .t { font: 800 13px "JetBrains Mono", monospace; letter-spacing: 2px; color: #ffc400; text-shadow: 0 0 12px rgba(255, 196, 0, .45); }
+  .nw-sig-h .tm { margin-left: auto; font: 700 11.5px "JetBrains Mono", monospace; color: #1a1300; background: #ffc400; padding: 3px 10px; border-radius: 99px; }
+  .nw-sig-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 9px; }
+  .nw-pair { --pc: 255, 59, 59; position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 10px 10px 12px;
+    border-radius: 14px; overflow: hidden; background: linear-gradient(135deg, rgba(var(--pc), .20), rgba(var(--pc), .05) 60%, rgba(255, 255, 255, .02));
+    border: 1px solid rgba(var(--pc), .6); box-shadow: 0 0 18px rgba(var(--pc), .18), inset 0 1px 0 rgba(255, 255, 255, .06); animation: nwPairIn .5s cubic-bezier(.2, 1.3, .4, 1) both; }
+  .nw-pair.up { --pc: 34, 230, 87; }
+  .nw-pair:nth-child(2) { animation-delay: .08s; } .nw-pair:nth-child(3) { animation-delay: .16s; } .nw-pair:nth-child(4) { animation-delay: .24s; }
+  @keyframes nwPairIn { from { opacity: 0; transform: translateY(6px) scale(.96); } }
+  .nw-pair .who { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .nw-pair .mf { display: inline-flex; flex: none; } .nw-pair .mf .flag { position: relative; width: 26px; height: 26px; }
+  .nw-pair .mf .flag + .flag { margin-left: -9px; }
+  .nw-pair .nm { font: 800 16.5px "JetBrains Mono", monospace; color: #fff; letter-spacing: .3px; white-space: nowrap; }
+  .nw-pair .way { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 7px 12px 7px 10px; border-radius: 10px;
+    background: rgb(var(--pc)); color: #fff; font: 800 14px "JetBrains Mono", monospace; letter-spacing: .8px;
+    box-shadow: 0 4px 14px rgba(var(--pc), .45); text-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
+  .nw-pair .way i { font-style: normal; font-size: 15px; animation: nwBob 1.4s ease-in-out infinite; }
+  .nw-pair.down .way i { animation-name: nwBobDown; }
+  @keyframes nwBob { 50% { transform: translateY(-2px); } } @keyframes nwBobDown { 50% { transform: translateY(2px); } }
+  @media (max-width: 640px) { .nw-sig-row { grid-template-columns: 1fr 1fr; gap: 7px; } .nw-pair { padding: 8px; flex-direction: column; align-items: stretch; gap: 7px; }
+    .nw-pair .nm { font-size: 14px; } .nw-pair .way { justify-content: center; font-size: 13px; padding: 6px 8px; } }
+  /* news signal result box (user, 2026-12-23): always near the bottom, today's news signals and their result */
+  .nres { margin-top: 18px; padding: 18px; border-color: rgba(255, 196, 0, .28);
+    background: radial-gradient(90% 120% at 0% 0%, rgba(255, 196, 0, .08), transparent 55%), var(--glass); }
+  .nres[hidden] { display: none; }
+  .nres h2 { margin: 0; }
+  .nres-list { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+  .nres-item { padding: 12px; border-radius: 14px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line); }
+  .nres-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .nres-top .tm { font: 700 12px "JetBrains Mono", monospace; color: #1a1300; background: #ffc400; padding: 3px 10px; border-radius: 99px; }
+  .nres-top .nw { font-size: 12.5px; color: var(--muted); }
+  .nres-top .sc { margin-left: auto; font: 700 12.5px "JetBrains Mono", monospace; color: #fff; padding: 3px 10px; border-radius: 99px; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); }
+  .nres-top .sc b { color: #22e657; }
+  .nres-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
+  .nres-pair { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line); }
+  .nres-pair .mf { display: inline-flex; flex: none; } .nres-pair .mf .flag { position: relative; width: 22px; height: 22px; } .nres-pair .mf .flag + .flag { margin-left: -8px; }
+  .nres-pair .nm { font: 800 14px "JetBrains Mono", monospace; color: #fff; }
+  .nres-pair .wy { font: 800 11.5px "JetBrains Mono", monospace; padding: 2px 7px; border-radius: 7px; color: #fff; }
+  .nres-pair .wy.up { background: rgba(34, 230, 87, .85); } .nres-pair .wy.down { background: rgba(255, 59, 59, .85); }
+  .nres-pair .rs { margin-left: auto; font: 800 12px "JetBrains Mono", monospace; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+  .nres-pair .rs.win { color: #0b1a10; background: #22e657; box-shadow: 0 0 12px rgba(34, 230, 87, .45); }
+  .nres-pair .rs.loss { color: #fff; background: #ff3b3b; box-shadow: 0 0 12px rgba(255, 59, 59, .45); }
+  .nres-pair .rs.draw, .nres-pair .rs.none { color: #c9d1e6; background: rgba(255, 255, 255, .08); }
+  .nres-pair .rs.wait { color: #ffc400; border: 1px dashed rgba(255, 196, 0, .6); }
+  @media (max-width: 640px) { .nres { padding: 14px; } .nres-row { grid-template-columns: 1fr; } }
   .ho-next { margin-top: 4px; font-size: 13.5px; padding: 6px 14px; border-radius: 99px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line); }
   .ho-next b { color: var(--gold); }
   .ses { position: relative; padding: 8px 11px 9px; border-radius: 12px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line); overflow: hidden; min-width: 0; }
@@ -1045,6 +1087,14 @@
     </div>
     <div class="res-sum" id="res-sum"></div>
     <div class="res-list" id="res-list"></div>
+  </section>
+
+  <section class="panel nres" id="nres" hidden>
+    <div class="res-head"><div>
+      <h2>📢 নিউজ সিগন্যাল রেজাল্ট</h2>
+      <div class="res-sub">রেড নিউজের ৫ মিনিট আগে দেওয়া নিউজ সিগন্যাল — নিউজের ক্যান্ডেলে <b>WIN</b> না <b>LOSS</b> হলো (১ ধাপ MTG)</div>
+    </div></div>
+    <div class="nres-list" id="nres-list"></div>
   </section>
 
   <section class="panel social" id="social">
@@ -1460,6 +1510,24 @@ function resTile(label, s, payout, strip = []) {
 }
 
 const RES_SHOW = 10;   // only the last 10 signals are shown
+function renderNewsResults(data) {   // news signal result box (user, 2026-12-23)
+  const list = data.newsResults || [], box = $("nres");
+  box.hidden = !list.length;
+  if (!list.length) return;
+  const LBL = { win: ["WIN", "win"], mtgWin: ["WIN · MTG", "win"], loss: ["LOSS", "loss"], draw: ["DRAW", "draw"], none: ["—", "none"] };
+  $("nres-list").innerHTML = list.map(n => {
+    const done = n.pairs.filter(p => p[2] && p[2] !== "none" && p[2] !== "draw");
+    const wins = done.filter(p => p[2] === "win" || p[2] === "mtgWin").length;
+    const pending = n.pairs.some(p => !p[2]);
+    return `<div class="nres-item"><div class="nres-top"><span class="tm">${sesHM(n.t * 1000)} BD</span>` +
+      `<span class="nw">${esc((n.news || []).join(" · "))}</span>` +
+      (pending ? "" : `<span class="sc"><b>${BN(wins)}</b> / ${BN(done.length)} WIN</span>`) + `</div><div class="nres-row">` +
+      n.pairs.map(([p, w, r]) => { const l = r ? (LBL[r] || LBL.none) : ["রেজাল্ট আসছে…", "wait"];
+        return `<div class="nres-pair"><span class="mf">${flagsOf(p)}</span><span class="nm">${esc(p.slice(0, 3))}/${esc(p.slice(3, 6))}</span>` +
+          `<span class="wy ${w === "up" ? "up" : "down"}">${w === "up" ? "▲ UP" : "▼ DOWN"}</span><span class="rs ${l[1]}">${l[0]}</span></div>`; }).join("") +
+      `</div></div>`;
+  }).join("");
+}
 function renderResults(data) {
   const R = data.results;
   if (!R) return;
@@ -1734,6 +1802,7 @@ function render(data) {
   tickLocks();
 
   renderResults(data);
+  renderNewsResults(data);
   const errs = Object.entries(data.errors || {});
   $("err").textContent = errs.length ? "ডেটা আনতে সমস্যা (পুরোনো ডেটা দেখানো হচ্ছে, একটু পরে আবার চেষ্টা হবে): " + errs.map(([k, v]) => `${k}: ${v}`).join(" · ") : "";
   const t = bdTime(new Date(data.serverTime * 1000));
@@ -2044,7 +2113,7 @@ function renderNews() {
   const now = Date.now() / 1000 + clockSkew;
   if (DEMO === "news") {   // news at a moment that moves so all 3 states show in turn
     const phase = Math.floor(Date.now() / 6000) % 3, t = Math.floor(now / 60) * 60 + [13 * 60, -5 * 60, -21 * 60][phase];
-    const view = [["EURUSD", "down"], ["USDJPY", "up"], ["GBPUSD", "down"]];
+    const view = [["EURUSD", "down"], ["USDJPY", "up"], ["GBPUSD", "down"], ["AUDUSD", "down"]];
     list = [{ t, cur: "USD", title: "Core PCE Price Index m/m", view }, { t, cur: "USD", title: "Final GDP q/q", view }, { t, cur: "CAD", title: "GDP m/m", view }];
   }
   const groups = {};   // news at the same moment are shown together
@@ -2075,11 +2144,12 @@ function renderNews() {
     }[state];
     box.innerHTML = `<div class="nw-ic">${head[0]}</div>
       <div><div class="nw-tag"><i></i>${head[1]}</div><div class="nw-title">${head[2]}</div>
-        ${state === "ok" ? "" : `<div class="nw-chips">${chips}</div>`}${steps}${state !== "ok" && view ? `<div class="nw-sig">
-          <div class="nw-sig-h">📢 NEWS SIGNAL<small>${at(t0)} BD</small></div><div class="nw-sig-row">${view.map(([p, d]) =>
-          `<span class="nw-pair ${d === "up" ? "up" : "down"}">${esc(p.slice(0, 3))}/${esc(p.slice(3, 6))}<b>${d === "up" ? "▲ UP" : "▼ DOWN"}</b></span>`).join("")}</div></div>` : ""}</div>
+        ${state === "ok" ? "" : `<div class="nw-chips">${chips}</div>`}${steps}</div>
       <div class="nw-timer"><svg viewBox="0 0 76 76"><circle class="trk" cx="38" cy="38" r="32"/><circle class="bar" cx="38" cy="38" r="32"/></svg>
-        <div><b id="nw-clock">--:--</b><small>${state === "ok" ? "" : "বাকি"}</small></div></div>`;
+        <div><b id="nw-clock">--:--</b><small>${state === "ok" ? "" : "বাকি"}</small></div></div>${state !== "ok" && view ? `<div class="nw-sig">
+          <div class="nw-sig-h"><span>📢</span><span class="t">NEWS SIGNAL</span><span class="tm">${at(t0)} BD</span></div><div class="nw-sig-row">${view.map(([p, d]) =>
+          `<div class="nw-pair ${d === "up" ? "up" : "down"}"><span class="who"><span class="mf">${flagsOf(p)}</span><span class="nm">${esc(p.slice(0, 3))}/${esc(p.slice(3, 6))}</span></span>` +
+          `<span class="way"><i>${d === "up" ? "▲" : "▼"}</i>${d === "up" ? "UP" : "DOWN"}</span></div>`).join("")}</div></div>` : ""}`;
   }
   const left = Math.max(0, end - now);
   $("nw-clock").textContent = BN(`${String(Math.floor(left / 60)).padStart(2, "0")}:${String(Math.floor(left % 60)).padStart(2, "0")}`);

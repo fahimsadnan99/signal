@@ -234,6 +234,7 @@ def _chart_rows(pair):
 
 tg_notify.rows_for = _chart_rows
 news_view.PAIRS = PAIRS
+news_view.on_result = tg_notify.news_result
 
 
 def _build_candles(pair, rows, live_price, now, otc=False):
@@ -1119,6 +1120,8 @@ def _outcome(direction, entry, close):
 
 def record_and_resolve(data):
     now = data["serverTime"]
+    news = ff_calendar.news(now, 3 * 3600)
+    tg_notify._news = list(news)          # the news gate below (tick() keeps it fresh too)
     src = get_source("1m")
     changed = False
     with _trades_lock:
@@ -1126,7 +1129,9 @@ def record_and_resolve(data):
         # screen for the whole trade minute, then leaves and its result shows (user, 2026-12-21).
         sec = now % 60
         entry = int(now) // 60 * 60 + 60
-        if LOCK_FROM <= sec < LOCK_TO and signal_hours_open(entry):   # signal hours only (user)
+        # signal hours only (user); none from 15 min before to 15 min after red news, on the site too:
+        # then only the news signal shows (user, 2026-12-23)
+        if LOCK_FROM <= sec < LOCK_TO and signal_hours_open(entry) and not tg_notify.news_block(entry):
             have = [t for t in _trades if t.get("rule") == RULE_VERSION and t["entryTime"] == entry]
             taken = {t["pair"] for t in have}
             room = LOCK_MAX - len(have)            # 2 a minute in all (user), SUPER first
@@ -1192,8 +1197,8 @@ def record_and_resolve(data):
             del _trades[:-RESULTS_KEEP]
             _save_trades()
         # Telegram: news warnings, market closed / bank holiday, session closed + daily report (user)
-        news = ff_calendar.news(now, 3 * 3600)
         news_view.prepare(news, now)      # user: the news signal is worked out ahead, shown 5 min before
+        news_view.resolve_due(now, _chart_rows)   # and its result, once the news candle (+ MTG) closed
         tg_notify.tick(now, _trades, _final, ff_calendar.off(_bd_day(now)), news,
                        lambda: signal_hours(now)["nextOpen"])
 
@@ -1308,6 +1313,7 @@ def build_api():
         view = news_view.get(n["t"], data["serverTime"])
         if view:
             n["view"] = view["pairs"]
+    data["newsResults"] = news_view.results(data["serverTime"])   # the news signal result box (user)
     return json.dumps(_public(data), separators=(",", ":")).encode()
 
 

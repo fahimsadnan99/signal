@@ -43,9 +43,16 @@ MAIN = {                    # the pairs shown for news of each currency, most tr
 LOWER_IS_GOOD = re.compile(r"unemployment|jobless|claims", re.I)
 
 _lock = threading.Lock()
-_views = {}                 # str(news time) -> {"pairs": [[pair, "up"|"down"], ...], "why": str, "by": "ai"|"rule", "ready": bool}
+_views = {}                 # str(news time) -> {"pairs": [[pair, "up"|"down"], ...], "why", "by": "ai"|"rule", "ready", "shown", "results": [[pair, way, win|mtgWin|loss|draw|none]]}
 _busy = set()
 status = {"error": None, "ai": AI_ON}
+
+
+# The first news signal (2026-12-23 19:30 BD) was made by hand before this code ran on the server;
+# it is kept here so the site's history shows it and its result (user).
+SEED = {"1798032600": {"pairs": [["EURUSD", "down"], ["USDJPY", "up"], ["GBPUSD", "down"], ["AUDUSD", "down"]],
+                       "why": "", "by": "manual", "ready": True, "shown": True,
+                       "news": ["USD Core PCE Price Index m/m", "USD Final GDP q/q", "CAD GDP m/m"]}}
 
 
 def _load():
@@ -53,6 +60,8 @@ def _load():
         _views.update(json.loads(FILE.read_text(encoding="utf-8")))
     except (FileNotFoundError, ValueError):
         pass
+    for k, v in SEED.items():
+        _views.setdefault(k, json.loads(json.dumps(v)))
 
 
 def _save():
@@ -186,10 +195,11 @@ def parse_ai(text, allowed):
 
 def _work(nt, items):
     key = str(nt)
+    titles = [f"{n['cur']} {n.get('title', '')}" for n in items]
     base = rule(items)
     with _lock:
         if base and key not in _views:
-            _views[key] = dict(base, ready=not AI_ON)
+            _views[key] = dict(base, ready=not AI_ON, news=titles)
     view = None
     if AI_ON:
         try:
@@ -200,7 +210,7 @@ def _work(nt, items):
             print(f"news_view: AI call failed for {key}: {status['error']}", flush=True)
     with _lock:
         if view:
-            _views[key] = dict(view, ready=True)
+            _views[key] = dict(view, ready=True, news=titles)
         elif key in _views:
             _views[key]["ready"] = True
         _busy.discard(key)
@@ -237,4 +247,82 @@ def get(nt, now=None):
         v = _views.get(str(nt))
         if not v or (not v.get("ready") and now < nt - AI_WAIT):
             return None
+        v["shown"] = True                  # shown on the site / channel: its result is worked out later
         return {"pairs": [list(p) for p in v["pairs"]], "why": v.get("why", ""), "by": v.get("by")}
+
+
+# ---------- result of the news signal (user, 2026-12-23: show it in its own box) ----------
+# Like a channel trade: the news minute's candle is the trade (entry = the price at the news time);
+# if it loses, the next minute is the one MTG step. win / mtgWin / loss / draw per pair.
+RESULT_AFTER = 125          # both candles have closed (the MTG candle ends 2 minutes after the news)
+RESULT_GIVE_UP = 30 * 60    # no prices by then: no result
+SHOW_RESULTS = 24 * 3600    # the site's result box keeps a news this long (user: today's are in the history)
+
+
+def _outcome(rows, nt, way):
+    """win / mtgWin / loss / draw for one pair, or None while a candle is missing."""
+    def close(m):
+        r = rows.get(m)
+        return r[3] if r else None
+    entry = close(nt - 60)
+    if entry is None and rows.get(nt):
+        entry = rows[nt][0]
+    c1, c2 = close(nt), close(nt + 60)
+    if entry is None or c1 is None:
+        return None
+    g = 1 if way == "up" else -1
+    if (c1 - entry) * g > 0:
+        return "win"
+    if c1 == entry:
+        return "draw"
+    if c2 is None:
+        return None
+    return "mtgWin" if (c2 - c1) * g > 0 else "draw" if c2 == c1 else "loss"
+
+
+def _resolve(key, rows_for, now):
+    nt = int(key)
+    with _lock:
+        pairs = [list(p) for p in _views[key]["pairs"]]
+    out = []
+    for p, way in pairs:
+        try:
+            res = _outcome(rows_for(p) or {}, nt, way)
+        except Exception:
+            res = None
+        out.append([p, way, res])
+    done = all(r[2] for r in out) or now > nt + RESULT_GIVE_UP
+    with _lock:
+        if done:
+            _views[key]["results"] = [[p, w, r or "none"] for p, w, r in out]
+        _busy.discard(key + ":res")
+    if done:
+        _save()
+        print(f"news_view: result {time.strftime('%H:%M', time.gmtime(nt + BD_OFFSET))} BD -> {out}", flush=True)
+        if on_result:
+            on_result(nt, _views[key])
+
+
+on_result = None            # set by server.py: tells the channel (tg_notify.news_result)
+
+
+def resolve_due(now, rows_for):
+    """Called on every tracker pass: works out the result of a news signal once its candles closed."""
+    with _lock:
+        due = [k for k, v in _views.items() if v.get("shown") and v.get("results") is None
+               and int(k) + RESULT_AFTER <= now and k + ":res" not in _busy]
+        _busy.update(k + ":res" for k in due)
+    for k in due:
+        threading.Thread(target=_resolve, args=(k, rows_for, now), daemon=True).start()
+
+
+def results(now):
+    """News signals shown in the last SHOW_RESULTS, newest first, with their result once known:
+    [{"t", "news": [...], "pairs": [[pair, way, result or None]]}]."""
+    out = []
+    with _lock:
+        for k, v in sorted(_views.items(), key=lambda kv: -int(kv[0])):
+            if v.get("shown") and now - SHOW_RESULTS < int(k) <= now:
+                res = v.get("results") or [[p, w, None] for p, w in v["pairs"]]
+                out.append({"t": int(k), "news": list(v.get("news") or []), "pairs": [list(r) for r in res]})
+    return out

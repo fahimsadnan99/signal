@@ -517,6 +517,23 @@ def news_caption(nt, items, view):
             f"{rows}{why}{LINE}\n📩 @TraderSadnan")
 
 
+NEWS_RESULT = {"win": "✅ WIN", "mtgWin": "✅ WIN (MTG)", "loss": "❌ LOSS", "draw": "➖ DRAW"}
+
+
+def news_result(nt, view):
+    """The news signal's result to the channel (only if its picture went out there)."""
+    if not (enabled and f"newsview:{nt}" in (_done_keys if _done_keys is not None else _posted())):
+        return
+    rows = [r for r in view.get("results") or [] if r[2] in NEWS_RESULT]
+    if not rows or not _mark(f"newsres:{nt}"):
+        return
+    wins = sum(1 for r in rows if r[2] in ("win", "mtgWin"))
+    text = (f"📊 <b>নিউজ সিগন্যাল রেজাল্ট — {_hm(nt)}</b> 🇧🇩\n{LINE}\n" +
+            "".join(f"{_flags(p)} <b>{p[:3]}/{p[3:6]}</b> {'⬆️' if w == 'up' else '⬇️'} — {NEWS_RESULT[r]}\n" for p, w, r in rows) +
+            f"{LINE}\n🏆 {len(rows)}টার মধ্যে <b>{wins}টা WIN</b>\n📩 @TraderSadnan")
+    _push(_send, None, text)
+
+
 _warm = 0
 
 
