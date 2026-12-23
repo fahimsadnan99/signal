@@ -789,6 +789,32 @@
   .nres-pair .rs.draw, .nres-pair .rs.none { color: #c9d1e6; background: rgba(255, 255, 255, .08); }
   .nres-pair .rs.wait { color: #ffc400; border: 1px dashed rgba(255, 196, 0, .6); }
   @media (max-width: 640px) { .nres { padding: 14px; } .nres-row { grid-template-columns: 1fr; } }
+  /* monthly news signal history (user, 2026-12-23) */
+  .nhist { margin-top: 18px; padding: 18px; border-color: rgba(255, 196, 0, .22); }
+  .nhist[hidden] { display: none; }
+  .nhist h2 { margin: 0; }
+  .nh-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .nh-tab { font: 700 12.5px "Hind Siliguri", sans-serif; color: var(--muted); padding: 5px 12px; border-radius: 99px;
+    background: rgba(255, 255, 255, .04); border: 1px solid var(--line); cursor: pointer; }
+  .nh-tab.on { color: #1a1300; background: #ffc400; border-color: #ffc400; }
+  .nh-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+  .nh-sum div { text-align: center; padding: 10px 6px; border-radius: 12px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line); }
+  .nh-sum b { display: block; font: 800 20px "JetBrains Mono", monospace; color: #fff; }
+  .nh-sum small { font-size: 11.5px; color: var(--muted); }
+  .nh-sum .w b { color: #22e657; } .nh-sum .l b { color: #ff3b3b; } .nh-sum .p b { color: #ffc400; }
+  .nh-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; max-height: 520px; overflow-y: auto; }
+  .nh-item { display: grid; grid-template-columns: 112px 1fr; gap: 10px; align-items: center; padding: 10px 12px;
+    border-radius: 12px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line); }
+  .nh-when { font: 700 12px "JetBrains Mono", monospace; color: #fff; line-height: 1.4; }
+  .nh-when small { display: block; color: var(--muted); font-weight: 500; }
+  .nh-news { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .nh-pairs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .nh-p { display: inline-flex; align-items: center; gap: 5px; font: 700 11.5px "JetBrains Mono", monospace; padding: 3px 8px;
+    border-radius: 99px; background: rgba(255, 255, 255, .05); color: #dfe5f5; }
+  .nh-p.win { background: rgba(34, 230, 87, .16); color: #22e657; } .nh-p.loss { background: rgba(255, 59, 59, .16); color: #ff6b6b; }
+  .nh-empty { margin-top: 12px; font-size: 13px; color: var(--muted); }
+  @media (max-width: 640px) { .nhist { padding: 14px; } .nh-sum { grid-template-columns: repeat(2, 1fr); }
+    .nh-item { grid-template-columns: 1fr; gap: 6px; } }
   .ho-next { margin-top: 4px; font-size: 13.5px; padding: 6px 14px; border-radius: 99px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line); }
   .ho-next b { color: var(--gold); }
   .ses { position: relative; padding: 8px 11px 9px; border-radius: 12px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line); overflow: hidden; min-width: 0; }
@@ -1095,6 +1121,16 @@
       <div class="res-sub">রেড নিউজের ৫ মিনিট আগে দেওয়া নিউজ সিগন্যাল — নিউজের ক্যান্ডেলে <b>WIN</b> না <b>LOSS</b> হলো (MTG নেই)</div>
     </div></div>
     <div class="nres-list" id="nres-list"></div>
+  </section>
+
+  <section class="panel nhist" id="nhist" hidden>
+    <div class="res-head"><div>
+      <h2>🗓️ নিউজ সিগন্যাল হিস্ট্রি (মাসিক)</h2>
+      <div class="res-sub">প্রতি মাসের সব নিউজ সিগন্যাল আর তার রেজাল্ট — কোন নিউজে কয়টা WIN হলো</div>
+    </div></div>
+    <div class="nh-tabs" id="nh-tabs"></div>
+    <div class="nh-sum" id="nh-sum"></div>
+    <div class="nh-list" id="nh-list"></div>
   </section>
 
   <section class="panel social" id="social">
@@ -1534,6 +1570,32 @@ function renderNewsResults(data) {   // news signal result box (user, 2026-12-23
       `</div></div>`;
   }).join("");
 }
+const BN_MONTH = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
+let nhMonth = null;
+function renderNewsHistory(data) {   // monthly news signal history, at the bottom (user, 2026-12-23)
+  const H = data.newsHistory || [], box = $("nhist");
+  box.hidden = !H.length;
+  if (!H.length) return;
+  if (!H.some(m => m.month === nhMonth)) nhMonth = H[0].month;
+  const mName = k => { const [y, m] = k.split("-"); return `${BN_MONTH[+m - 1]} ${BN(y)}`; };
+  const sig = JSON.stringify(H) + nhMonth;
+  if (box._sig === sig) return;          // rebuild only when something changed
+  box._sig = sig;
+  $("nh-tabs").innerHTML = H.map(m => `<button class="nh-tab${m.month === nhMonth ? " on" : ""}" data-m="${m.month}">${mName(m.month)}</button>`).join("");
+  $("nh-tabs").querySelectorAll(".nh-tab").forEach(b => b.onclick = () => { nhMonth = b.dataset.m; renderNewsHistory(data); });
+  const M = H.find(m => m.month === nhMonth), done = M.win + M.loss;
+  $("nh-sum").innerHTML = `<div><b>${BN(M.items.length)}</b><small>নিউজ সিগন্যাল</small></div>` +
+    `<div class="w"><b>${BN(M.win)}</b><small>WIN</small></div><div class="l"><b>${BN(M.loss)}</b><small>LOSS</small></div>` +
+    `<div class="p"><b>${done ? BN(Math.round(M.win / done * 100)) + "%" : "—"}</b><small>উইন রেট</small></div>`;
+  const LB = { win: "WIN", loss: "LOSS", draw: "DRAW", none: "ডেটা নেই" };
+  $("nh-list").innerHTML = M.items.map(n => {
+    const d = new Date((n.t + 6 * 3600) * 1000);
+    return `<div class="nh-item"><div class="nh-when">${BN(d.getUTCDate())} ${BN_MONTH[d.getUTCMonth()]}<small>${sesHM(n.t * 1000)} BD</small></div>` +
+      `<div><div class="nh-news">${esc((n.news || []).join(" · "))}</div><div class="nh-pairs">` +
+      n.pairs.map(([p, w, r]) => `<span class="nh-p ${r}">${esc(p.slice(0, 3))}/${esc(p.slice(3, 6))} ${w === "up" ? "▲" : "▼"} ${LB[r] || LB.none}</span>`).join("") +
+      `</div></div></div>`;
+  }).join("");
+}
 function renderResults(data) {
   const R = data.results;
   if (!R) return;
@@ -1809,6 +1871,7 @@ function render(data) {
 
   renderResults(data);
   renderNewsResults(data);
+  renderNewsHistory(data);
   const errs = Object.entries(data.errors || {});
   $("err").textContent = errs.length ? "ডেটা আনতে সমস্যা (পুরোনো ডেটা দেখানো হচ্ছে, একটু পরে আবার চেষ্টা হবে): " + errs.map(([k, v]) => `${k}: ${v}`).join(" · ") : "";
   const t = bdTime(new Date(data.serverTime * 1000));

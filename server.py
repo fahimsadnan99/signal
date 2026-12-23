@@ -1365,6 +1365,7 @@ def build_api():
         if view:
             n["view"] = view["pairs"]
     data["newsResults"] = news_view.results(data["serverTime"])   # the news signal result box (user)
+    data["newsHistory"] = news_view.history(data["serverTime"])   # monthly news signal history (user)
     return json.dumps(_public(data), separators=(",", ":")).encode()
 
 

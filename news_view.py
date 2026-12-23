@@ -68,10 +68,14 @@ def _load():
         _views.setdefault(k, json.loads(json.dumps(v)))
 
 
+HISTORY_DAYS = 400          # user (2026-12-23): a monthly history of the news signals, kept about a year
+
+
 def _save():
     cut = time.time() - 3 * 86400
+    keep = time.time() - HISTORY_DAYS * 86400      # posted signals stay for the monthly history (user)
     with _lock:
-        for k in [k for k in _views if int(k) < cut]:
+        for k in [k for k, v in _views.items() if int(k) < (keep if v.get("shown") else cut)]:
             del _views[k]
         data = json.dumps(_views, ensure_ascii=False)
     try:
@@ -323,3 +327,21 @@ def results(now):
                 res = v.get("results") or [[p, w, None] for p, w in v["pairs"]]
                 out.append({"t": int(k), "news": list(v.get("news") or []), "pairs": [list(r) for r in res]})
     return out
+
+
+def history(now):
+    """Monthly history of the posted news signals whose result is known (user, 2026-12-23), newest
+    month first: [{"month": "2026-12", "win", "loss", "draw", "items": [{"t", "news", "pairs"}]}]."""
+    months = {}
+    with _lock:
+        for k, v in sorted(_views.items(), key=lambda kv: -int(kv[0])):
+            if not (v.get("shown") and v.get("results") and int(k) <= now):
+                continue
+            key = time.strftime("%Y-%m", time.gmtime(int(k) + BD_OFFSET))
+            m = months.setdefault(key, {"month": key, "win": 0, "loss": 0, "draw": 0, "items": []})
+            for _p, _w, r in v["results"]:
+                if r in ("win", "loss", "draw"):
+                    m[r] += 1
+            m["items"].append({"t": int(k), "news": list(v.get("news") or []),
+                               "pairs": [list(r) for r in v["results"]]})
+    return sorted(months.values(), key=lambda m: m["month"], reverse=True)[:12]
