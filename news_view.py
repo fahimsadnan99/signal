@@ -27,11 +27,11 @@ PREP_FROM = 30 * 60         # start working on the call this long before the new
 AI_WAIT = 4 * 60            # the post waits for the AI until this long before the news, then uses the rule
 MODEL = os.environ.get("NEWS_AI_MODEL", "claude-opus-5-5")
 AI_ON = os.environ.get("NEWS_AI", "1") != "0" and bool(os.environ.get("ANTHROPIC_API_KEY"))
-MAX_PAIRS = 3               # user: 3 pairs per news signal are enough
+MAX_PAIRS = 4               # user: 4 pairs fill the picture nicely (today's first one had 3)
 
 PAIRS = []                  # the site's pairs (set by server.py)
 MAIN = {                    # the pairs shown for news of each currency, most traded first
-    "USD": ["EURUSD", "USDJPY", "GBPUSD", "AUDUSD"],
+    "USD": ["EURUSD", "USDJPY", "GBPUSD", "USDCHF"],   # AUD/USD out (user, 2026-12-23)
     "EUR": ["EURUSD", "EURJPY", "EURGBP", "EURAUD"],
     "GBP": ["GBPUSD", "GBPJPY", "EURGBP", "GBPAUD"],
     "JPY": ["USDJPY", "EURJPY", "GBPJPY", "AUDJPY"],
