@@ -255,22 +255,21 @@ def get(nt, now=None):
 # ---------- result of the news signal (user, 2026-12-23: show it in its own box) ----------
 # The news minute's candle is the trade: entry = the close of the minute before (the price at the
 # news time). No MTG for the news signal (user). win / loss / draw per pair.
-RESULT_AFTER = 65           # the news candle has closed; worked out at once, while the live closes are in memory
+RESULT_AFTER = 61           # the news candle has closed: worked out at once (user: fast), while the live closes are in memory
 RESULT_GIVE_UP = 30 * 60    # no prices by then: no result
 SESSION_END = 23 * 60 + 30  # user: the site's result box keeps today's news signals until the session closes (11:30 PM BD)
 
 
-def _outcome(closes, live, nt, way):
-    """win / loss / draw for one pair, or None while a price is missing. No MTG for the news signal
-    (user). closes = {minute: close}; live = minutes whose close came from the live feed (exact).
-    Entry = the close of the minute before the news (= the news candle's open, the price at HH:MM:00);
-    WIN when the news candle closes on the signal's side of it."""
-    entry, c1 = closes.get(nt - 60), closes.get(nt)
-    if entry is None or c1 is None:
-        return None
-    if c1 == entry:   # same price: a draw only if both are live prices (Yahoo's feed can stand still)
-        return "draw" if {nt - 60, nt} <= live else None
-    return "win" if (c1 - entry) * (1 if way == "up" else -1) > 0 else "loss"
+def _outcome(sources, nt, way):
+    """win / loss / draw for one pair, or None while the prices cannot be compared yet: then the box
+    says "রেজাল্ট আসছে…" (user, 2026-12-23). No MTG for the news signal (user). Entry = the close of the
+    minute before the news (= the news candle's open, the price at HH:MM:00); WIN when the news candle
+    closes on the signal's side of it. Both prices come from the same source (server.compare_closes)."""
+    got = compare(sources, nt - 60, nt, way)
+    return got[0] if got else None
+
+
+compare = None              # set by server.py: server.compare_closes
 
 
 def _resolve(key, closes_for, now):
@@ -280,7 +279,7 @@ def _resolve(key, closes_for, now):
     out = []
     for p, way in pairs:
         try:
-            res = _outcome(*closes_for(p), nt, way)
+            res = _outcome(closes_for(p), nt, way)
         except Exception:
             res = None
         out.append([p, way, res])

@@ -1514,6 +1514,12 @@ function renderNewsResults(data) {   // news signal result box (user, 2026-12-23
   const list = data.newsResults || [], box = $("nres");
   box.hidden = !list.length;
   if (!list.length) return;
+  // user (2026-12-23): 2 or 3 of the 3 news pairs WIN -> the box goes above the signal results;
+  // 2 or 3 LOSS (or still waiting) -> it stays at the bottom, under them
+  const last = list[0].pairs, won = last.filter(p => p[2] === "win" || p[2] === "mtgWin").length;
+  const up = !last.some(p => !p[2]) && won * 3 >= last.length * 2, res = $("results");
+  if (up && box.nextElementSibling !== res) res.parentNode.insertBefore(box, res);
+  else if (!up && res.nextElementSibling !== box) res.parentNode.insertBefore(box, res.nextElementSibling);
   const LBL = { win: ["WIN", "win"], mtgWin: ["WIN · MTG", "win"], loss: ["LOSS", "loss"], draw: ["DRAW", "draw"], none: ["ডেটা নেই", "none"] };
   $("nres-list").innerHTML = list.map(n => {
     const done = n.pairs.filter(p => p[2] && p[2] !== "none" && p[2] !== "draw");
@@ -1990,8 +1996,9 @@ function tickLocks() {
     } else if (now < e + 60) {
       el.innerHTML = `🟢 ট্রেড চলছে — <b class="mono">${BN(Math.ceil(e + 60 - now))}</b> সেকেন্ড বাকি${liveCmp(D, D.ep, "এন্ট্রি")}`;
       el.className = "lockbar run";
-    } else if (D.r1 === "pending") {
-      el.innerHTML = `⌛ ক্যান্ডেল বন্ধ হয়েছে — এন্ট্রির সাথে মেলানো হচ্ছে… <small>লস হলে এখনই MTG</small>`;
+    } else if (D.r1 === "pending") {   // no result until both prices can be compared (user, 2026-12-23)
+      el.innerHTML = now < e + 70 ? `⌛ ক্যান্ডেল বন্ধ হয়েছে — এন্ট্রির সাথে মেলানো হচ্ছে… <small>লস হলে এখনই MTG</small>`
+        : `⏳ সার্ভার থেকে দাম এখনো আসেনি — অপেক্ষা করুন… <small>দাম মিলিয়ে তারপর রেজাল্ট</small>`;
       el.className = "lockbar check";
     } else if (D.r1 === "win" || D.r1 === "draw") {
       el.innerHTML = `✅ <b>WIN</b> — ক্যান্ডেল ক্লোজ ${bdHM(e + 60)}${cmpLine(D.pair, D.dir, D.ep, D.p1)}`;
@@ -2001,7 +2008,8 @@ function tickLocks() {
       el.className = "lockbar mtg";
       card && card.classList.add("in-mtg");
     } else if (D.r1 === "loss" && D.r2 === "pending") {
-      el.innerHTML = `⌛ MTG ক্যান্ডেল বন্ধ হয়েছে — মেলানো হচ্ছে…`;
+      el.innerHTML = now < e + 130 ? `⌛ MTG ক্যান্ডেল বন্ধ হয়েছে — মেলানো হচ্ছে…`
+        : `⏳ সার্ভার থেকে দাম এখনো আসেনি — অপেক্ষা করুন…`;
       el.className = "lockbar check";
     } else if (D.final === "mtgWin" || D.final === "mtgDraw") {
       el.innerHTML = `✅ <b>MTG WIN</b> — ক্যান্ডেল ক্লোজ ${bdHM(e + 120)}${cmpLine(D.pair, D.dir, D.p1, D.p2)}`;

@@ -238,13 +238,10 @@ tg_notify.rows_for = _chart_rows
 def _news_closes(pair):
     """1-minute closes for the news signal result, taken the same way as the trade results: the live
     closes seen in each minute's last seconds (TrueFX) first, Yahoo's closes where there are none.
-    Returns ({minute: close}, minutes that came from the live feed)."""
-    ts, cl = get_source("1m").get(pair, ([], []))
-    minutes = {int(stamp) // 60 * 60: c for stamp, c in zip(ts, cl)}
-    fast = fast_feed.closes(pair)
-    minutes.update({m: v[0] for m, v in fast.items()})
-    return minutes, set(fast)
+    Returns the price sources, see _result_sources."""
+    return _result_sources(pair, get_source("1m"))
 news_view.PAIRS = PAIRS
+news_view.compare = lambda *a: compare_closes(*a)
 news_view.on_result = tg_notify.news_result
 
 
@@ -1129,6 +1126,42 @@ def _outcome(direction, entry, close):
     return "win" if (close > entry) == (direction == "up") else "loss"
 
 
+EXACT_SOURCES = ("truefx", "otc")   # 5-decimal prices seen live: two equal closes are a real DRAW
+
+
+def _result_sources(pair, src):
+    """Price sources for a result, best first: [(name, {minute: close})]. The live feed's own closes
+    (TrueFX raw, 5 decimals, known 1 second after the candle closes) come first, Yahoo's 1m bars last."""
+    if otc_feed.is_otc(pair):
+        ts, cl = otc_feed.closes_for_results(pair)
+        bars = {int(stamp) // 60 * 60: c for stamp, c in zip(ts, cl)}
+        if bars:                      # the last stamp only says how far the data reaches
+            del bars[max(bars)]
+        return [("otc", bars)]
+    out = {}
+    for m, (price, _at, source) in fast_feed.result_closes(pair).items():
+        out.setdefault(source, {})[m] = price
+    ts, cl = src.get(pair, ([], []))
+    bars = {int(stamp) // 60 * 60: c for stamp, c in zip(ts, cl)}
+    if bars:                          # a Yahoo bar is final only once a later bar exists
+        del bars[max(bars)]
+    return [(k, out[k]) for k in ("truefx", "yahoo") if k in out] + [("yahoo-1m", bars)]
+
+
+def compare_closes(sources, a, b, direction):
+    """(result, price at a, price at b) from the first source that has BOTH minutes, so the two prices
+    are always compared like with like; None while no source has both: the result waits (user,
+    2026-12-23: no WIN / LOSS / MTG until the prices can be compared). Equal prices are a DRAW only on
+    an exact (5-decimal, live) source; on Yahoo's 4-decimal or frozen feed they wait for a better one."""
+    for name, closes in sources:
+        if a in closes and b in closes:
+            x, y = closes[a], closes[b]
+            if x == y and name not in EXACT_SOURCES:
+                continue
+            return _outcome(direction, x, y), x, y
+    return None
+
+
 def record_and_resolve(data):
     now = data["serverTime"]
     news = ff_calendar.news(now, 3 * 3600)
@@ -1168,28 +1201,29 @@ def record_and_resolve(data):
         for t in _trades:
             if t["r2"] != "pending":
                 continue
-            ts, cl = otc_feed.closes_for_results(t["pair"]) if otc_feed.is_otc(t["pair"]) else src.get(t["pair"], ([], []))
-            minutes = {}
-            for stamp, c in zip(ts, cl):
-                minutes[int(stamp) // 60 * 60] = c
-            last = max(minutes) if minutes else 0
-            fast = {} if otc_feed.is_otc(t["pair"]) else fast_feed.closes(t["pair"])
-            if fast:   # closes seen live in each minute's last seconds: exact, and known right after the close
-                minutes.update({m: v[0] for m, v in fast.items()})
-                last = max(last, max(fast) + 60)
-            stamp = lambda m: round(fast[m][1], 2) if m in fast else None   # when that price was current
             e = t["entryTime"]
-            if t["entryPrice"] is None and last >= e:
-                t["entryPrice"] = _close_at(minutes, e - 60)   # price at the entry moment = open of the trade candle
-                t["entryAt"] = stamp(e - 60)
-                changed = True
-            if t["entryPrice"] is not None:
-                for res, bar in (("r1", e), ("r2", e + 60)):
-                    if t[res] == "pending" and last >= bar + 60:
-                        close = _close_at(minutes, bar)       # price when that candle closed
-                        t[res], t[res + "Price"] = _outcome(t["dir"], t["entryPrice"], close), close
-                        t[res + "At"] = stamp(bar)
+            if now < e + 60:
+                continue
+            sources = _result_sources(t["pair"], src)
+            if t["entryPrice"] is None:       # shown while the trade runs; replaced by the compared price
+                for _name, closes in sources:
+                    if e - 60 in closes:
+                        t["entryPrice"] = closes[e - 60]
                         changed = True
+                        break
+            if t["r1"] == "pending":          # trade candle: entry = close of e-60, result = close of e
+                got = compare_closes(sources, e - 60, e, t["dir"])
+                if got:
+                    t["r1"], t["entryPrice"], t["r1Price"] = got
+                    changed = True
+            if t["r1"] == "loss" and t["r2"] == "pending" and now >= e + 120:   # MTG candle: close of e vs e+60
+                got = compare_closes(sources, e, e + 60, t["dir"])
+                if got:
+                    t["r2"], t["mtgEntry"], t["r2Price"] = got
+                    changed = True
+            elif t["r1"] in ("win", "draw") and t["r2"] == "pending":
+                t["r2"] = "skip"              # no MTG after a win
+                changed = True
             if t["r2"] == "pending" and now - e > VOID_AFTER:
                 for res in ("r1", "r2"):
                     if t[res] == "pending":
@@ -1221,8 +1255,12 @@ def _final(t):
         return t["r1"]
     if t["r2"] == "pending":
         return "mtgPending"
-    if t["r2"] == "void" or t.get("r1Price") is None or t.get("r2Price") is None:
-        return "mtgLoss"
+    if t["r2"] == "void":
+        return "void"                 # no prices to compare the MTG candle: no result (user, 2026-12-23)
+    if t["r2"] in ("win", "loss", "draw"):
+        return {"win": "mtgWin", "loss": "mtgLoss", "draw": "mtgDraw"}[t["r2"]]
+    if t.get("r1Price") is None or t.get("r2Price") is None:
+        return "void"
     return {"win": "mtgWin", "loss": "mtgLoss", "draw": "mtgDraw"}[_outcome(t["dir"], t["r1Price"], t["r2Price"])]
 
 

@@ -34,11 +34,13 @@ KEEP_MINUTES = 240
 
 _lock = threading.Lock()
 _live = {}       # pair -> (price, fresh_at, seen_at, source)
-_closes = {}     # pair -> {minute: (price, seen_at, fresh_at)}
+_closes = {}     # pair -> {minute: (price, seen_at, fresh_at, raw, source)}
 _status = {"truefx": 0.0, "yahoo": 0.0, "errors": {}}
 _pairs = []
 _started = False
 _raw_truefx = {}   # pair -> (raw mid, seen_at)
+_raw_yahoo = {}    # pair -> (Yahoo price, its tick time): NZD/JPY is the NZD leg of the fine crosses
+_fine = {}         # pair -> when it was last priced from TrueFX legs (Yahoo's own 4-digit price is then skipped)
 _offset = {}       # pair -> Yahoo price minus TrueFX mid (smoothed): keeps live prices on Yahoo's scale,
                    # because the indicators run on Yahoo's history (TrueFX read 0.3-1.2 pips higher)
 
@@ -78,15 +80,16 @@ def _get(url):
         return resp.read()
 
 
-def _note(pair, price, fresh_at, source):
-    """fresh_at = when this price was known to be current (TrueFX: now; Yahoo: its tick time)."""
+def _note(pair, price, fresh_at, source, raw=None):
+    """fresh_at = when this price was known to be current (TrueFX: now; Yahoo: its tick time).
+    raw = the feed's own price, without the Yahoo offset: what the results compare (user, 2026-12-23)."""
     now = clock.now()
     fresh_at = min(fresh_at, now)
     minute = int(now) // 60 * 60
     with _lock:
         _live[pair] = (price, fresh_at, now, source)
         c = _closes.setdefault(pair, {})
-        c[minute] = (price, now, fresh_at)
+        c[minute] = (price, now, fresh_at, price if raw is None else raw, source)
         if len(c) > KEEP_MINUTES:
             for k in sorted(c)[:-KEEP_MINUTES]:
                 del c[k]
@@ -107,10 +110,40 @@ def _poll_truefx():
         if bid > 0 and ask > 0:
             mid = (bid + ask) / 2
             _raw_truefx[pair] = (mid, clock.now())
-            _note(pair, mid + _offset.get(pair, 0.0), clock.now(), "truefx")   # the feed is live
+            _note(pair, mid + _offset.get(pair, 0.0), clock.now(), "truefx", mid)   # the feed is live
             got += 1
     if not got:
         raise RuntimeError("TrueFX answered without prices")
+    _fine_crosses()
+
+
+def _fine_crosses():
+    """Pairs TrueFX does not carry (GBPCAD, CADCHF, ...) priced from two TrueFX pairs through USD, with
+    5 decimals. Yahoo quotes them with only 4, so a small move read as the same price and the trade
+    showed DRAW (user, 2026-12-23: compare the prices, a draw only when it really is one).
+    NZD comes from Yahoo's NZD/JPY (3 decimals on a JPY pair is fine) times TrueFX's USD/JPY."""
+    now = clock.now()
+    leg = {}
+    for pair, (mid, seen) in list(_raw_truefx.items()):
+        if now - seen < 3:
+            leg[pair] = (mid + _offset.get(pair, 0.0), mid)      # (on Yahoo's scale, raw)
+    usd = {"USD": (1.0, 1.0, now)}                               # currency -> (value, raw value, fresh_at)
+    for cur in ("EUR", "GBP", "AUD"):
+        if cur + "USD" in leg:
+            usd[cur] = (*leg[cur + "USD"], now)
+    for cur in ("JPY", "CHF", "CAD"):
+        if "USD" + cur in leg:
+            v, r = leg["USD" + cur]
+            usd[cur] = (1 / v, 1 / r, now)
+    nz = _raw_yahoo.get("NZDJPY")
+    if nz and "JPY" in usd and now - nz[1] < 30:
+        usd["NZD"] = (nz[0] * usd["JPY"][0], nz[0] * usd["JPY"][1], nz[1])
+    for pair in _pairs:
+        a, b = pair[:3], pair[3:6]
+        if pair in leg or pair == "NZDJPY" or a not in usd or b not in usd:
+            continue
+        _note(pair, usd[a][0] / usd[b][0], min(usd[a][2], usd[b][2]), "truefx", usd[a][1] / usd[b][1])
+        _fine[pair] = now
 
 
 def _truefx_ok():
@@ -131,6 +164,9 @@ def _poll_yahoo():
             if not (price and tick):
                 continue
             pair, price = item["symbol"].replace("=X", ""), float(price)
+            _raw_yahoo[pair] = (price, float(tick))
+            if use_truefx and now - _fine.get(pair, 0) < 3:
+                continue                 # priced with 5 decimals from TrueFX legs (_fine_crosses)
             raw = _raw_truefx.get(pair)
             if use_truefx and raw and now - raw[1] < 3:
                 gap = price - raw[0]
@@ -192,8 +228,19 @@ def closes(pair):
     now_minute = int(clock.now()) // 60 * 60
     with _lock:
         c = dict(_closes.get(pair) or {})
-    return {m: (p, fresh) for m, (p, seen, fresh) in c.items()
-            if m < now_minute and seen - m >= CLOSE_FROM and seen - fresh <= CLOSE_MAX_AGE}
+    return {m: (v[0], v[2]) for m, v in c.items()
+            if m < now_minute and v[1] - m >= CLOSE_FROM and v[1] - v[2] <= CLOSE_MAX_AGE}
+
+
+def result_closes(pair):
+    """{minute: (raw close, at, source)} for the results: the feed's own price (TrueFX: 5 decimals,
+    no Yahoo offset), seen live in the minute's last seconds. A WIN / LOSS / DRAW compares two of these
+    only when both came from the same source (user, 2026-12-23: compare the prices, else wait)."""
+    now_minute = int(clock.now()) // 60 * 60
+    with _lock:
+        c = dict(_closes.get(pair) or {})
+    return {m: (v[3], v[2], v[4]) for m, v in c.items()
+            if m < now_minute and v[1] - m >= CLOSE_FROM and v[1] - v[2] <= CLOSE_MAX_AGE}
 
 
 def status():
