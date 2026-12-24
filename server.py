@@ -1521,10 +1521,25 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/api/signals"):
             self._api()
+        elif self.path.startswith("/api/ext"):
+            self._ext()
         elif self.path.startswith("/api/feed/status"):
             self._send(200, json.dumps(crowd_feed.info()).encode(), "application/json", "no-store")
         else:
             self._static()
+
+    def _ext(self):
+        """Small answer for the Chrome extension (polled every second by every user): the signals on screen
+        with their results, as the site and Telegram show them."""
+        now = clock.now()
+        keep = ("id", "pair", "dir", "entryTime", "signalAt", "r1", "r2", "final", "feed", "tg", "stars")
+        out = []
+        for t in locked_signals(now):
+            d = {k: t.get(k) for k in keep}
+            ck = t.get("checks") or {}
+            d["conf"], d["best"] = ck.get("ml"), ck.get("best")
+            out.append(d)
+        self._send(200, json.dumps({"t": round(now, 3), "locked": out}).encode(), "application/json", "no-store")
 
     def do_POST(self):
         """/api/feed: {"id": browser id, "ticks": [[pair, time, price], ...]} from the extension."""
