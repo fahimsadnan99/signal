@@ -34,6 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import crowd_feed  # Quotex prices posted by the users' own browsers (the Chrome extension), 2-3 checked per pair
 import clock      # internet-corrected time for candle boundaries (this PC ran 0.65 s fast)
 import fast_feed  # live prices 1-3 s fresh (TrueFX + Yahoo without old cached copies)
 import ff_calendar  # Forex Factory: London / New York bank holidays = market off, red news = warning
@@ -1489,8 +1490,27 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/api/signals"):
             self._api()
+        elif self.path.startswith("/api/feed/status"):
+            self._send(200, json.dumps(crowd_feed.info()).encode(), "application/json", "no-store")
         else:
             self._static()
+
+    def do_POST(self):
+        """/api/feed: {"id": browser id, "ticks": [[pair, time, price], ...]} from the extension."""
+        if not self.path.startswith("/api/feed") or not crowd_feed.enabled():
+            self.send_error(404)
+            return
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n <= 200_000:
+                raise ValueError("size")
+            body = json.loads(self.rfile.read(n))
+            # nginx appends the real address last; a browser can only fake the ones before it
+            ip = (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip() or self.client_address[0]
+            out = crowd_feed.post(body.get("id"), ip, body.get("ticks"))
+            self._send(200, json.dumps(out).encode(), "application/json", "no-store")
+        except Exception:
+            self._send(400, b'{"error":"bad request"}', "application/json", "no-store")
 
     def do_HEAD(self):
         if self.path.startswith("/api/signals"):
@@ -1511,13 +1531,14 @@ if __name__ == "__main__":
         print(f"Quotex candles from disk: {ml_live.load_saved()} pairs", flush=True)
         ml_live.start_saver()              # data/qx_bars.json every 10 min: a restart only fetches the gap
         otc_feed.watch_ml(ml_live.PAIRS)   # Quotex ticks of the 20 live pairs -> the six-model signal
+        crowd_feed.start(ml_live.PAIRS, ml_live.add_tick, fast_feed.live)   # ... and from the users' browsers
     otc_feed.start()
     ff_calendar.start()
     print("Quotex OTC: " + ("on" if otc_feed.enabled() else "off - set QUOTEX_EMAIL and QUOTEX_PASSWORD to switch it on"), flush=True)
     if getattr(otc_feed, "PROXY", ""):   # show only where the proxy is, never its login
         print("Quotex proxy: on (" + otc_feed.PROXY.rsplit("@", 1)[-1] + ")", flush=True)
     six_ok = bool(ml_six and ml_live and ml_live.available() and ml_six.available())
-    if six_ok and otc_feed.enabled():
+    if six_ok and (otc_feed.enabled() or crowd_feed.enabled()):
         print(f"Six-model signal: on (a pair starts once it has {ml_six.MIN_DAYS:g} days of Quotex candles)", flush=True)
     elif six_ok:
         print("Six-model signal: OFF - needs the Quotex login (QUOTEX_EMAIL / QUOTEX_PASSWORD) for Quotex's prices", flush=True)
