@@ -9,6 +9,8 @@ with a Quotex account, so it is only switched on when both of these environment 
 
 Optional:
     OTC_PAIRS         comma list, e.g. "EURUSD,GBPUSD,USDJPY" (default: DEFAULT_PAIRS below)
+    QUOTEX_PROXY      http://user:pass@host:port - send the login AND the price websocket through this proxy
+                      (a residential proxy: Cloudflare blocks datacenter IPs such as the VPS's own)
 
 Unofficial = against Quotex's terms, may stop working when Quotex changes its site, and too many
 requests can get the account blocked. Requests are kept low on purpose: 1-minute candles twice a
@@ -57,6 +59,29 @@ _real_watch = []  # real-market pairs (no _otc) to check on Quotex (set by serve
 _real_open = {}   # pair -> (checked_at, is_open) for Quotex's LIVE market of that pair
 _ml_pairs = []    # live (non-OTC) pairs whose every tick goes to the ML signal engine (ml_live)
 HOST = os.environ.get("QUOTEX_HOST", "market-qx.info").strip()   # quotex.com now redirects here
+PROXY = os.environ.get("QUOTEX_PROXY", "").strip()
+
+
+def _use_proxy():
+    """pyquotex keeps its `proxies` setting but never hands it to its HTTP/websocket client (Browser),
+    so set it on every Browser it makes: the login page, the settings calls and the price websocket
+    all share that client."""
+    if not PROXY:
+        return
+    from pyquotex.network import navigator
+    if getattr(navigator.Browser, "_proxy_patched", False):
+        return
+    orig = navigator.Browser.__init__
+
+    every = {k: PROXY for k in ("http", "https", "ws", "wss")}   # wss too: the websocket looks up its own scheme
+
+    def init(self, *a, **kw):
+        kw.setdefault("proxies", dict(every))
+        orig(self, *a, **kw)
+        if not self.proxies:
+            self.proxies = dict(every)
+    navigator.Browser.__init__ = init
+    navigator.Browser._proxy_patched = True
 _status = {"enabled": bool(EMAIL and PASSWORD), "state": "off", "error": None, "since": None}
 _thread = None
 
@@ -267,6 +292,7 @@ class _Feed:
 
 async def _session():
     from pyquotex.stable_api import Quotex   # imported here: the server runs without it when OTC is off
+    _use_proxy()
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     try:
         client = Quotex(email=EMAIL, password=PASSWORD, lang="en", root_path=str(DATA_DIR), host=HOST or None)

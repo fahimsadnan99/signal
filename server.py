@@ -1514,6 +1514,8 @@ if __name__ == "__main__":
     otc_feed.start()
     ff_calendar.start()
     print("Quotex OTC: " + ("on" if otc_feed.enabled() else "off - set QUOTEX_EMAIL and QUOTEX_PASSWORD to switch it on"), flush=True)
+    if getattr(otc_feed, "PROXY", ""):   # show only where the proxy is, never its login
+        print("Quotex proxy: on (" + otc_feed.PROXY.rsplit("@", 1)[-1] + ")", flush=True)
     six_ok = bool(ml_six and ml_live and ml_live.available() and ml_six.available())
     if six_ok and otc_feed.enabled():
         print(f"Six-model signal: on (a pair starts once it has {ml_six.MIN_DAYS:g} days of Quotex candles)", flush=True)
