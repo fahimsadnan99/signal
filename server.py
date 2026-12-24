@@ -46,6 +46,10 @@ try:
 except ImportError:  # numpy missing: the site still shows prices, but gives no signals
     ml_live = None
 try:
+    import yahoo_bars  # Yahoo 1-minute candles: six-model fallback for pairs without Quotex prices (lower accuracy)
+except ImportError:
+    yahoo_bars = None
+try:
     import ml_six    # the six-model signal (user, 2026-12-24): ML4 ML8 ML5 ML7 ML11 ML6, decided at the close
 except ImportError:  # numpy missing (ml_live) - scikit-learn is only needed when the models load
     ml_six = None
@@ -1046,6 +1050,7 @@ LOCK_MAX = 2                  # (ml-1) user (2026-12-22): at most 2 signals a mi
 # নিবা"), for the candle that has just started. All signals of the minute are shown, best model first
 # (100-130 a day wanted); Telegram still gets only the best one of each minute. SIX_MAX_PER_MIN caps it.
 SIX_FROM, SIX_TO = 1.5, 12    # seconds after the close when the six models may run (candle's last ticks in)
+YAHOO_FROM, YAHOO_TO = 9.5, 20   # Yahoo fallback: after yahoo_bars' second-8 poll has the closed candle
 SHOW_OTC = False              # user (2026-12-22): no Quotex OTC signals, only Quotex's LIVE market
 # Pairs Quotex usually offers as a LIVE (non-OTC) market. NZD pairs are left out: on Quotex they
 # are mostly OTC only (user saw NZDCHF only as OTC). Change it with the env var QUOTEX_LIVE_PAIRS.
@@ -1200,6 +1205,28 @@ def _six_picks(now):
     return entry, ml_six.pick(entry - 60, {p for p in ml_live.PAIRS if quotex_live(p)})
 
 
+_yahoo_done = set()   # entry minutes the Yahoo fallback already ran for
+
+
+def _yahoo_picks(now):
+    """Yahoo fallback (user, 2026-12-24): the six models on Yahoo's candles, only for pairs that have no
+    Quotex prices (no browser with the extension and no server login, or too little Quotex history).
+    Lower accuracy (test: 50.5 % first trade on Quotex); marked feed "yahoo". Returns (entry, [signals] or None)."""
+    entry = int(now) // 60 * 60
+    if not (ml_six and ml_live and yahoo_bars and YAHOO_FROM <= now % 60 < YAHOO_TO) or entry in _yahoo_done:
+        return entry, None
+    _yahoo_done.add(entry)
+    for old in [m for m in _yahoo_done if m < entry - 3600]:
+        _yahoo_done.discard(old)
+    if not (signal_hours_open(entry) and not tg_notify.news_block(entry) and ml_six.available()):
+        return entry, None
+    quotex = set(ml_six.ready_pairs(entry, set(ml_live.PAIRS)))
+    allowed = {p for p in ml_live.PAIRS if quotex_live(p) and p not in quotex}
+    if not allowed:
+        return entry, None
+    return entry, ml_six.pick(entry - 60, allowed, feed="yahoo")
+
+
 def record_and_resolve(data):
     now = data["serverTime"]
     news = ff_calendar.news(now, 3 * 3600)
@@ -1208,6 +1235,8 @@ def record_and_resolve(data):
     changed = False
     sec = now % 60
     entry, picks = _six_picks(now)   # the models run outside the lock: they take a few seconds
+    if picks is None:
+        entry, picks = _yahoo_picks(now)
     with _trades_lock:
         # A signal stays on screen for the whole trade minute, then leaves and its result shows (user, 2026-12-21).
         if picks:
@@ -1218,15 +1247,17 @@ def record_and_resolve(data):
                     continue
                 _trades.append({
                     "id": f"{pair}-{entry}", "rule": RULE_VERSION, "market": "real", "pair": pair,
-                    "dir": g["dir"], "kind": "ml", "stars": 5, "super": False,
+                    "dir": g["dir"], "kind": "ml", "stars": 3 if g.get("feed") == "yahoo" else 5, "super": False,
                     "checks": {"ml": g["conf"], "best": g["best"], "models": g["models"]},
-                    "signalAt": now, "signalPrice": ml_live.price(pair),
+                    "feed": g.get("feed", "quotex"),
+                    "signalAt": now,
+                    "signalPrice": yahoo_bars.price(pair) if g.get("feed") == "yahoo" else ml_live.price(pair),
                     "entryTime": entry, "entryPrice": None,
                     "r1": "pending", "r1Price": None, "r2": "pending", "r2Price": None,
                 })
                 # the channel gets one a minute: the best model's (rank 0 = ML4), then the surest
                 tg_notify.signal(_trades[-1], (10 - g["rank"]) * 1000 + round(1000 * g["conf"]))
-                print(f"six: {pair} {g['dir'].upper()} {g['best']} {g['models']} conf={g['conf']} at :{sec:04.1f}",
+                print(f"six{'-yahoo' if g.get('feed') == 'yahoo' else ''}: {pair} {g['dir'].upper()} {g['best']} {g['models']} conf={g['conf']} at :{sec:04.1f}",
                       flush=True)
                 changed = True
             tg_notify.flush(entry)
@@ -1355,7 +1386,7 @@ def tracker_loop():
         # wake at these seconds: 1.6 runs the six models on the candle that has just closed (2.5 / 4 retry if
         # the tracker was busy), the rest check results (right after the close: result at once)
         sec = clock.now() % 60
-        marks = (0.8, SIX_FROM + 0.1, 2.5, 4, 8, 15, 25, 35, 50)
+        marks = (0.8, SIX_FROM + 0.1, 2.5, 4, 8, YAHOO_FROM + 0.1, 12, 15, 25, 35, 50)
         time.sleep(min((m - sec) % 60 or 60 for m in marks))
 
 
@@ -1532,6 +1563,8 @@ if __name__ == "__main__":
         ml_live.start_saver()              # data/qx_bars.json every 10 min: a restart only fetches the gap
         otc_feed.watch_ml(ml_live.PAIRS)   # Quotex ticks of the 20 live pairs -> the six-model signal
         crowd_feed.start(ml_live.PAIRS, ml_live.add_tick, fast_feed.live)   # ... and from the users' browsers
+        if yahoo_bars:
+            yahoo_bars.start(ml_live.PAIRS)   # fallback candles for pairs without Quotex prices
     otc_feed.start()
     ff_calendar.start()
     print("Quotex OTC: " + ("on" if otc_feed.enabled() else "off - set QUOTEX_EMAIL and QUOTEX_PASSWORD to switch it on"), flush=True)

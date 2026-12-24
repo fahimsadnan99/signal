@@ -136,7 +136,9 @@ def _signal_text(t, caption=False):
             f"⌛ মেয়াদ: <b>১ মিনিট</b>\n"
             f"🔁 MTG: <b>১ ধাপ, একই দিকে</b>\n"
             f"💪 শক্তি: {'⭐' * stars}\n"
-            f"⚠️ পেয়ারের রিটার্ন <b>৮০% বা বেশি</b> থাকলে তবেই নিন\n{LINE}\n"   # user: take it only at 80%+ payout
+            f"⚠️ পেয়ারের রিটার্ন <b>৮০% বা বেশি</b> থাকলে তবেই নিন\n"   # user: take it only at 80%+ payout
+            + ("⚠️ <b>Yahoo-র দামে সিগন্যাল</b> (Quotex-এর দাম ছিল না) — কম নির্ভরযোগ্য\n" if t.get("feed") == "yahoo" else "")
+            + f"{LINE}\n"
             "📩 @TraderSadnan")   # user: their Telegram username, tap to message them
 
 

@@ -254,3 +254,36 @@ def rows_at(bars, minute):
     if not out:
         return pd.DataFrame()
     return atoms(pd.concat(out, ignore_index=True))
+
+
+def rows_many(bars, minutes):
+    """rows_at for many minutes at once (same formulas, each input computed once per pair): used to set the
+    cut-offs of another price feed (yahoo_bars) from its last days. Same columns as rows_at."""
+    global _ML1
+    if _ML1 is None:
+        _ML1 = Model()
+    T, F, have = MF.build(bars)
+    want = np.asarray(sorted(set(int(m) for m in minutes)))
+    out = []
+    for pi, pair in enumerate(MF.PAIRS):
+        if pair not in F or pair not in bars or not bars[pair]:
+            continue
+        grid, o, h, l, c = _arrays(bars[pair])
+        k = np.searchsorted(T, want)
+        i = np.searchsorted(grid, want)
+        ok = (k < len(T)) & (i < len(grid)) & (i >= 300)
+        ok[ok] &= (T[k[ok]] == want[ok]) & (grid[i[ok]] == want[ok]) & have[pair][k[ok]]
+        if not ok.any():
+            continue
+        k, i, m = k[ok], i[ok], want[ok]
+        mc = mc_feats(grid, o, h, l, c).iloc[i].reset_index(drop=True)
+        pa = pa_feats(grid, o, h, l, c, i, pair)
+        x1 = F[pair][k]
+        f1 = pd.DataFrame(x1, columns=[f"f_{n}" for n in MF.FEATS])
+        row = pd.concat([mc, f1, pa], axis=1)
+        row.insert(0, "pair", pair); row.insert(0, "pi", pi); row.insert(0, "M", m)
+        row["p1"] = _ML1.p_up(x1)
+        out.append(row)
+    if not out:
+        return pd.DataFrame()
+    return atoms(pd.concat(out, ignore_index=True))

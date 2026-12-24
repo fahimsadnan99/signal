@@ -1458,7 +1458,8 @@ function cardHtml(r, i, data, anim) {
   const chart = (data.candles || {})[r.pair] ? candleSvg(data.candles[r.pair], r) : sparkArea(r.spark, r.signal, i);
   const sup = !!(L ? L.super : ck.super), fired = ck.logics || (r.kind === "mtf" ? ["mtf"] : []);
   const logics = LOGICS.map(([k, name, tip]) => `<span class="lg ${k === "mtf" ? "me" : ""} ${fired.includes(k) ? "on" : ""}" title="${tip}">${name}</span>`).join("");
-  const ribbon = sup ? `<span class="tc-ribbon sup">🔥 সুপার সিগন্যাল · ৩টা লজিক একসাথে 🔥</span>`
+  const ribbon = L && L.feed === "yahoo" ? `<span class="tc-ribbon">⚠️ Yahoo-র দামে · কম নির্ভরযোগ্য</span>`
+    : sup ? `<span class="tc-ribbon sup">🔥 সুপার সিগন্যাল · ৩টা লজিক একসাথে 🔥</span>`
     : r.rank === 1 ? `<span class="tc-ribbon">🔥 #১ সেরা সিগন্যাল</span>` : "";
   return `
   <div class="card tc ${r.signal} ${r.stars >= 5 ? "hot" : ""} ${sup ? "super" : ""} ${openPairs.has(r.pair) ? "open" : ""} ${anim}" style="--i:${i}">

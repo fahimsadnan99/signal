@@ -23,6 +23,11 @@ import numpy as np
 
 import ml_live
 
+try:
+    import yahoo_bars   # fallback feed for pairs without Quotex prices (user, 2026-12-24), lower accuracy
+except ImportError:
+    yahoo_bars = None
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODEL_FILE = os.path.join(HERE, "models", "six_2026-12-24.joblib")
 ORDER = ["ML4", "ML8", "ML5", "ML7", "ML11", "ML6"]          # best first (user, 2026-12-24)
@@ -31,6 +36,14 @@ LEVELS = {"ML4": 40, "ML8": 10, "ML5": 10, "ML7": 40, "ML11": 40, "ML6": 20}
 HISTORY_DAYS = ml_live.KEEP_DAYS
 MIN_DAYS = float(os.environ.get("SIX_MIN_DAYS", "7"))       # a pair with less history is not used
 MAX_PER_MIN = int(os.environ.get("SIX_MAX_PER_MIN", "0"))   # 0 = every signal of the minute
+
+# Yahoo candles make the models far more sure of themselves (with Quotex's cut-offs: ~4250 signals a day), so
+# the Yahoo feed has its own cut-offs: the same signals a day on Yahoo's last CAL_DAYS days (re-set every
+# CAL_EVERY). Until the first calibration: the cut-offs of the last day of the walk-forward test.
+YAHOO_CUTS_START = {"ML4": 0.2370, "ML8": 0.0719, "ML5": 0.2820, "ML7": 0.0812, "ML11": 0.3546, "ML6": 0.2581}
+CAL_DAYS = 5
+CAL_EVERY = 6 * 3600
+_ycal = {"cuts": None, "at": 0.0, "days": 0, "running": False, "error": None}
 
 _pack = None
 _load_lock = threading.Lock()
@@ -63,16 +76,64 @@ def ready_pairs(now, allowed):
             and ml_live.days_of_history(p, now) >= MIN_DAYS]
 
 
-def pick(minute, allowed):
+def yahoo_ready(minute, allowed):
+    """Pairs Yahoo can give a signal for: the candle `minute` is in and the history is long enough."""
+    if yahoo_bars is None:
+        return []
+    return [p for p in ml_live.PAIRS if p in allowed and yahoo_bars.has(p, minute)
+            and yahoo_bars.days_of_history(p, minute) >= MIN_DAYS]
+
+
+def _calibrate():
+    """Yahoo cut-offs: per model the confidence that gives LEVELS[k] signals a day on Yahoo's last CAL_DAYS
+    days (signal hours 14:00-24:00 BD = 08:00-18:00 UTC)."""
+    import six_features as FE
+    try:
+        pack = _load()
+        today = int(time.time()) // 86400 * 86400
+        lo = today - int((HISTORY_DAYS + CAL_DAYS + 1) * 86400)
+        bars = yahoo_bars.snapshot(lo, today)
+        mins = [d + 60 * j for d in range(today - CAL_DAYS * 86400, today, 86400) for j in range(8 * 60, 18 * 60)]
+        R = FE.rows_many(bars, mins)
+        days = len(set((R["M"] // 86400).tolist())) if not R.empty else 0
+        if days < 2:
+            raise ValueError(f"only {days} days of Yahoo candles")
+        cuts = {}
+        for k in ORDER:
+            m = pack["models"][k]
+            e = np.sort(np.abs(m["model"].predict_proba(R[m["cols"]].to_numpy(float))[:, 1] - .5))[::-1]
+            cuts[k] = float(e[min(len(e) - 1, LEVELS[k] * days)])
+        _ycal.update(cuts=cuts, at=time.time(), days=days, error=None)
+    except Exception as exc:
+        _ycal.update(error=str(exc)[:120], at=time.time())
+    finally:
+        _ycal["running"] = False
+
+
+def yahoo_cuts():
+    if yahoo_bars is not None and not _ycal["running"] and time.time() - _ycal["at"] > CAL_EVERY:
+        _ycal["running"] = True
+        threading.Thread(target=_calibrate, name="six-yahoo-cal", daemon=True).start()
+    return _ycal["cuts"] or YAHOO_CUTS_START
+
+
+def pick(minute, allowed, feed="quotex"):
     """Signals for the candle that starts at minute + 60, from the finished candle `minute`.
-    Returns [{pair, dir, best, models, conf, rank}] best first."""
+    feed "quotex": Quotex's candles (ml_live); "yahoo": Yahoo's candles with Yahoo's cut-offs (fallback).
+    Returns [{pair, dir, best, models, conf, rank, feed}] best first."""
     import six_features as FE
     pack = _load()
     t0 = time.time()
-    use = set(ready_pairs(minute + 60, allowed))
+    if feed == "yahoo":
+        use = set(yahoo_ready(minute, allowed))
+        cuts = yahoo_cuts()
+    else:
+        use = set(ready_pairs(minute + 60, allowed))
+        cuts = None
     if not use:
         return []
-    bars = ml_live.snapshot(minute - int(HISTORY_DAYS * 86400), minute)
+    lo = minute - int(HISTORY_DAYS * 86400)
+    bars = yahoo_bars.snapshot(lo, minute) if feed == "yahoo" else ml_live.snapshot(lo, minute)
     try:
         R = FE.rows_at(bars, minute)
     except Exception as exc:                   # never let a bad candle stop the server
@@ -88,7 +149,8 @@ def pick(minute, allowed):
         m = pack["models"][k]
         p = m["model"].predict_proba(R[m["cols"]].to_numpy(float))[:, 1]
         conf[k] = np.abs(p - .5)
-        fire[k] = np.where(conf[k] >= m["cuts"][LEVELS[k]], np.where(p > .5, 1, -1), 0)
+        cut = cuts[k] if cuts else m["cuts"][LEVELS[k]]
+        fire[k] = np.where(conf[k] >= cut, np.where(p > .5, 1, -1), 0)
     out = []
     for i, pair in enumerate(R["pair"]):
         s = sum(int(fire[k][i]) for k in ORDER)
@@ -96,7 +158,7 @@ def pick(minute, allowed):
             continue
         who = [k for k in ORDER if fire[k][i] == np.sign(s)]
         out.append({"pair": pair, "dir": "up" if s > 0 else "down", "best": who[0], "models": who,
-                    "conf": round(float(conf[who[0]][i]) + .5, 3), "rank": ORDER.index(who[0])})
+                    "conf": round(float(conf[who[0]][i]) + .5, 3), "rank": ORDER.index(who[0]), "feed": feed})
     out.sort(key=lambda d: (d["rank"], -d["conf"]))
     status.update(error=None, last=int(minute), seconds=round(time.time() - t0, 2))
     return out[:MAX_PER_MIN] if MAX_PER_MIN else out
@@ -106,4 +168,7 @@ def info(now=None):
     now = now or time.time()
     return {"model": status["model"], "models": ORDER, "levels": LEVELS, "minDays": MIN_DAYS,
             "ready": len(ready_pairs(now, set(ml_live.PAIRS))), "error": status["error"],
-            "lastMinute": status["last"], "seconds": status["seconds"]}
+            "lastMinute": status["last"], "seconds": status["seconds"],
+            "yahoo": None if yahoo_bars is None else {
+                "ready": len(yahoo_ready((int(now) // 60 - 1) * 60, set(ml_live.PAIRS))),
+                "calibrated": bool(_ycal["cuts"]), "calDays": _ycal["days"], "calError": _ycal["error"]}}
