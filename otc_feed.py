@@ -293,6 +293,13 @@ class _Feed:
 async def _session():
     from pyquotex.stable_api import Quotex   # imported here: the server runs without it when OTC is off
     _use_proxy()
+    try:   # pyquotex reports a failed login page with httpx's reason_phrase, which curl_cffi lacks: show the status
+        from curl_cffi.requests import Response
+        if not hasattr(Response, "reason_phrase"):
+            Response.reason_phrase = property(lambda r: f"HTTP {r.status_code}"
+                                              + (" (Cloudflare challenge)" if r.headers.get("cf-mitigated") else ""))
+    except Exception:
+        pass
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     try:
         client = Quotex(email=EMAIL, password=PASSWORD, lang="en", root_path=str(DATA_DIR), host=HOST or None)
