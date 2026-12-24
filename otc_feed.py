@@ -273,12 +273,13 @@ async def _session():
     except TypeError:                         # older pyquotex without the host setting
         client = Quotex(email=EMAIL, password=PASSWORD, lang="en", root_path=str(DATA_DIR))
     _status.update(state="connecting", error=None)
+    ml_tasks, started = [], time.time()   # set before the try: a failed login must show its own error
     try:
         ok, reason = await client.connect()
         if not ok:
             raise RuntimeError(f"login failed: {reason}")
         feed = _Feed(client)
-        ml_tasks, started = [], time.time()
+        started = time.time()
         if _ml_pairs:   # the ML signal first: every tick of the live pairs, then their history
             ml_tasks = [asyncio.create_task(_ml_pump(client)), asyncio.create_task(_ml_history(client))]
         await feed.check_real()
@@ -414,5 +415,6 @@ async def _main():
             return
         except Exception as exc:
             _status.update(state="error", error=str(exc)[:200])
+            print(f"quotex: {str(exc)[:200]} (retry in {wait} s)", flush=True)   # shows in journalctl
         await asyncio.sleep(wait)
         wait = min(wait * 2, 600)   # slow down on repeated failures (Quotex/Cloudflare blocks fast retries)
