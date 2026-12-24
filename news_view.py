@@ -2,13 +2,17 @@
 site say which way the pairs go, e.g. "EUR/USD DOWN, USD/JPY UP". The user wants a plain call, with
 no "maybe" or "not sure" on it.
 
-How the call is made:
-* With ANTHROPIC_API_KEY in /etc/signal.env (and the `anthropic` package), Claude reads the latest
-  forecasts and what analysts and traders say about the news (web search) and gives the call.
-  This costs a few cents per news. NEWS_AI=0 switches it off.
-* Without a key, or if that fails: the Forex Factory forecast against the previous value. Forecast
-  higher than previous -> the currency stronger (for unemployment / jobless claims: lower is
-  stronger). Forecast equal to previous, or no numbers (a speech): no call, nothing is posted.
+How the call is made (user, 2026-12-24: "ফোরকাস্ট এবং আগের মান ... এছাড়াও ইন্টারনেট থেকে ... অধিকাংশ মানুষ
+কি বলছে ... ফোরকাস্ট এর সাথে মিলিয়ে সিগন্যালটা দিবা"):
+* Rule: the Forex Factory forecast against the previous value. Forecast higher than previous -> the
+  currency stronger (for unemployment / jobless claims: lower is stronger). Equal, or no numbers (a
+  speech): the rule has no call.
+* Crowd: with ANTHROPIC_API_KEY in /etc/signal.env (and the `anthropic` package), Claude searches the
+  web (news sites, bank previews, analysts, trader forums and posts) and counts which way most of them
+  expect each pair to go, with the share of sources on that side. A few cents per news. NEWS_AI=0: off.
+* Combined per pair (combine()): rule and crowd agree -> that way. No rule call -> the crowd. They
+  disagree -> the crowd only when at least CROWD_WINS % of the sources agree, else the rule.
+  Without the key (or if the search fails) the rule alone decides.
 
 The call is worked out from PREP_FROM before the news and kept in data/news_view.json, so a restart
 does not ask again.
@@ -28,6 +32,7 @@ AI_WAIT = 4 * 60            # the post waits for the AI until this long before t
 MODEL = os.environ.get("NEWS_AI_MODEL", "claude-opus-5-5")
 AI_ON = os.environ.get("NEWS_AI", "1") != "0" and bool(os.environ.get("ANTHROPIC_API_KEY"))
 MAX_PAIRS = 3
+CROWD_WINS = int(os.environ.get("NEWS_CROWD_WINS", "65"))   # % of sources the crowd needs to overrule the forecast rule
 NEWS_PAIRS = ["EURUSD", "USDJPY", "GBPUSD"]   # user (2026-12-23): these three for every news, nothing else
 
 PAIRS = []                  # the site's pairs (set by server.py)
@@ -44,7 +49,7 @@ MAIN = {                    # (not used for picking any more: NEWS_PAIRS) main p
 LOWER_IS_GOOD = re.compile(r"unemployment|jobless|claims", re.I)
 
 _lock = threading.Lock()
-_views = {}                 # str(news time) -> {"pairs": [[pair, "up"|"down"], ...], "why", "by": "ai"|"rule", "ready", "shown", "results": [[pair, way, win|loss|draw|none]]}
+_views = {}                 # str(news time) -> {"pairs": [[pair, "up"|"down"], ...], "why", "by": "rule"|"crowd"|"rule+crowd", "how": [[pair, rule way, crowd way, crowd share %]], "ready", "shown", "results": [[pair, way, win|loss|draw|none]]}
 _busy = set()
 status = {"error": None, "ai": AI_ON}
 
@@ -138,28 +143,31 @@ PROMPT = """You are a forex news analyst for a Bangladeshi binary-options signal
 High-impact news comes out at {when_utc} UTC ({when_bd} Bangladesh time):
 {events}
 
-Search the web now for the latest expectations for these releases: the consensus forecast, the range of
-bank forecasts, whisper numbers, recent related data, and what analysts and traders are saying about
-the likely result and the market reaction. Then decide the single most likely outcome and how the
-pairs move in the first minutes after the release.
+Our own rule (forecast against previous value) says: {rule}
 
-You must commit to a direction for every pair you list. Give each of these pairs that the news moves
-(up to {max_pairs}), and no other pair: {allowed}
+Search the web now, as widely as you can (news sites such as FXStreet, ForexLive, Reuters, Bloomberg,
+Investing.com, DailyFX, bank previews, analysts, and what traders say on forums and social posts), for
+what MOST people expect: the result against the forecast, and which way each pair moves in the first
+minutes after the release. Count the sources: for each pair, the side most of them take, and the share
+of the sources that take it (0-100). Report what the majority says, not your own view.
+
+Give each of these pairs (up to {max_pairs}), and no other pair: {allowed}
 
 Finish your answer with one line of JSON and nothing after it, exactly in this form:
-{{"pairs": [{{"pair": "EURUSD", "dir": "down"}}, {{"pair": "USDJPY", "dir": "up"}}], "why": "<one short sentence in Bangla: the expected result and which currency gets stronger>"}}"""
+{{"pairs": [{{"pair": "EURUSD", "dir": "down", "share": 70, "sources": 9}}, {{"pair": "USDJPY", "dir": "up", "share": 65, "sources": 8}}], "why": "<one short sentence in Bangla: what most sources expect and which currency gets stronger>"}}"""
 
 
-def _ask_ai(nt, items):
+def _ask_ai(nt, items, base=None):
     import anthropic   # only needed when the AI is on (pip install anthropic in the venv)
 
     client = anthropic.Anthropic()
-    hm = lambda ts, off: time.strftime("%H:%M", time.gmtime(ts + off))
+    hm = lambda ts, off: time.strftime("%H:%M", time.gmtime(ts + off))   # noqa: E731
     events = "\n".join(f"- {n['cur']}: {n.get('title', '')} (forecast {n.get('forecast') or 'n/a'}, "
                        f"previous {n.get('previous') or 'n/a'})" for n in items)
     allowed = [p for p in NEWS_PAIRS if not PAIRS or p in PAIRS]   # the user's three pairs, for every news
+    said = ", ".join(f"{p} {w}" for p, w in base["pairs"]) if base else "no call (forecast equals previous, or no numbers)"
     messages = [{"role": "user", "content": PROMPT.format(when_utc=hm(nt, 0), when_bd=hm(nt, BD_OFFSET), events=events,
-                                                           max_pairs=MAX_PAIRS, allowed=", ".join(allowed))}]
+                                                           rule=said, max_pairs=MAX_PAIRS, allowed=", ".join(allowed))}]
     resp = None
     for _ in range(4):   # a web-search turn can pause: send it back so it finishes
         resp = client.beta.messages.create(
@@ -168,7 +176,7 @@ def _ask_ai(nt, items):
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
             output_config={"effort": "high"},
-            tools=[{"type": "web_search_20260318", "name": "web_search", "max_uses": 8}],
+            tools=[{"type": "web_search_20260318", "name": "web_search", "max_uses": 12}],
             messages=messages,
         )
         if resp.stop_reason != "pause_turn":
@@ -181,7 +189,8 @@ def _ask_ai(nt, items):
 
 
 def parse_ai(text, allowed):
-    """The last JSON line of the AI's answer -> a view, checked against the pairs we trade."""
+    """The last JSON line of the AI's answer -> the crowd's view, checked against the pairs we trade:
+    {"pairs": [[pair, way, share %], ...], "why", "by": "crowd"}."""
     found = re.findall(r"\{.*\}", text or "")
     if not found:
         raise ValueError("no JSON in the AI answer")
@@ -190,12 +199,38 @@ def parse_ai(text, allowed):
     for x in data.get("pairs") or []:
         p = str(x.get("pair", "")).upper().replace("/", "")
         d = str(x.get("dir", "")).lower()
+        try:
+            share = max(0, min(100, int(float(x.get("share", 0)))))
+        except (TypeError, ValueError):
+            share = 0
         if p in allowed and p not in seen and d in ("up", "down"):
             seen.add(p)
-            pairs.append([p, d])
+            pairs.append([p, d, share])
     if not pairs:
         raise ValueError("no usable pair in the AI answer")
-    return {"pairs": pairs[:MAX_PAIRS], "why": str(data.get("why") or "")[:200], "by": "ai"}
+    return {"pairs": pairs[:MAX_PAIRS], "why": str(data.get("why") or "")[:200], "by": "crowd"}
+
+
+def combine(base, crowd):
+    """Forecast rule + the crowd from the web, pair by pair (user, 2026-12-24): agree -> that way; no rule
+    call -> the crowd; disagree -> the crowd if at least CROWD_WINS % of its sources agree, else the rule."""
+    if not crowd:
+        return base
+    ruled = dict((p, w) for p, w in (base or {}).get("pairs", []))
+    pairs, how = [], []
+    for p, way, share in crowd["pairs"]:
+        r = ruled.get(p)
+        if r is None or r == way or share >= CROWD_WINS:
+            pairs.append([p, way])
+        else:
+            pairs.append([p, r])
+        how.append([p, r, way, share])
+    for p, w in ruled.items():                 # a pair only the rule gave
+        if p not in {x[0] for x in pairs} and len(pairs) < MAX_PAIRS:
+            pairs.append([p, w])
+            how.append([p, w, None, 0])
+    return {"pairs": pairs[:MAX_PAIRS], "why": crowd.get("why") or (base or {}).get("why", ""),
+            "by": "rule+crowd" if base else "crowd", "how": how}
 
 
 def _work(nt, items):
@@ -208,7 +243,7 @@ def _work(nt, items):
     view = None
     if AI_ON:
         try:
-            view = _ask_ai(nt, items)
+            view = combine(base, _ask_ai(nt, items, base))
             status["error"] = None
         except Exception as exc:   # no package, network, odd answer: the rule's call stays
             status["error"] = f"{type(exc).__name__}: {str(exc)[:120]}"
