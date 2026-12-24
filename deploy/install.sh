@@ -98,10 +98,13 @@ QUOTEX_PASSWORD=
 # TELEGRAM_STICKER_LOSS=
 # TELEGRAM_CARDS=0      (signal as plain text, no picture card)
 # TELEGRAM_CHARTS=0     (no result chart)
-# News signal 5 min before red news (UP / DOWN per pair). With an Anthropic API key the AI reads
-# the forecasts and what analysts say (a few cents per news); without it: forecast vs previous.
+# News signal 5 min before red news (UP / DOWN per pair): forecast vs previous, checked against what
+# most people online expect. Free: with no key the forex news feeds' headlines are counted; with a
+# FREE Gemini key (Google AI Studio) Gemini searches Google. ANTHROPIC_API_KEY (paid) only if no Gemini key.
+# GEMINI_API_KEY=
 # ANTHROPIC_API_KEY=
-# NEWS_AI=0             (no AI, forecast vs previous only)
+# NEWS_CROWD_WINS=65    (% of sources the crowd needs to overrule the forecast rule)
+# NEWS_AI=0             (forecast vs previous only, no crowd)
 ENV
 fi
 chmod 600 /etc/signal.env

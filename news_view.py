@@ -7,12 +7,17 @@ How the call is made (user, 2026-12-24: "ফোরকাস্ট এবং আ�
 * Rule: the Forex Factory forecast against the previous value. Forecast higher than previous -> the
   currency stronger (for unemployment / jobless claims: lower is stronger). Equal, or no numbers (a
   speech): the rule has no call.
-* Crowd: with ANTHROPIC_API_KEY in /etc/signal.env (and the `anthropic` package), Claude searches the
-  web (news sites, bank previews, analysts, trader forums and posts) and counts which way most of them
-  expect each pair to go, with the share of sources on that side. A few cents per news. NEWS_AI=0: off.
+* Crowd (what most people / experts online expect), free first (user, 2026-12-24: "ফ্রি অপশন এ বদলায় দাও"):
+  1. GEMINI_API_KEY in /etc/signal.env (free key from Google AI Studio): Gemini searches Google and
+     counts which way most sources expect each pair to go. Free tier: ~500 searched requests a day,
+     a red news needs one.
+  2. ANTHROPIC_API_KEY (paid, a few cents a news; only if set and there is no Gemini key): Claude web search.
+  3. No key, or the search failed: free forex news feeds (FXStreet, investingLive, Investing.com,
+     FXEmpire): the last 24 hours of headlines are read and each "Yen dips", "Dollar firms", "EUR/USD
+     rises", "hawkish Fed" counts as one vote for or against a currency.
+  NEWS_AI=0 switches the crowd off (the rule alone decides).
 * Combined per pair (combine()): rule and crowd agree -> that way. No rule call -> the crowd. They
   disagree -> the crowd only when at least CROWD_WINS % of the sources agree, else the rule.
-  Without the key (or if the search fails) the rule alone decides.
 
 The call is worked out from PREP_FROM before the news and kept in data/news_view.json, so a restart
 does not ask again.
@@ -30,7 +35,14 @@ POST_BEFORE = 5 * 60        # user: post 5 minutes before the news
 PREP_FROM = 30 * 60         # start working on the call this long before the news
 AI_WAIT = 4 * 60            # the post waits for the AI until this long before the news, then uses the rule
 MODEL = os.environ.get("NEWS_AI_MODEL", "claude-opus-5-5")
-AI_ON = os.environ.get("NEWS_AI", "1") != "0" and bool(os.environ.get("ANTHROPIC_API_KEY"))
+GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.environ.get("NEWS_GEMINI_MODEL", "gemini-2.5-flash")   # free tier includes Google Search grounding
+CLAUDE_ON = bool(os.environ.get("ANTHROPIC_API_KEY")) and not GEMINI_KEY
+AI_ON = os.environ.get("NEWS_AI", "1") != "0"      # the crowd: Gemini / Claude / free news feeds
+RSS_FEEDS = [u.strip() for u in os.environ.get("NEWS_RSS", ",".join([
+    "https://www.fxstreet.com/rss/news", "https://investinglive.com/feed",
+    "https://www.investing.com/rss/news_1.rss", "https://www.fxempire.com/api/v1/en/articles/rss/news",
+])).split(",") if u.strip()]
 MAX_PAIRS = 3
 CROWD_WINS = int(os.environ.get("NEWS_CROWD_WINS", "65"))   # % of sources the crowd needs to overrule the forecast rule
 NEWS_PAIRS = ["EURUSD", "USDJPY", "GBPUSD"]   # user (2026-12-23): these three for every news, nothing else
@@ -51,7 +63,7 @@ LOWER_IS_GOOD = re.compile(r"unemployment|jobless|claims", re.I)
 _lock = threading.Lock()
 _views = {}                 # str(news time) -> {"pairs": [[pair, "up"|"down"], ...], "why", "by": "rule"|"crowd"|"rule+crowd", "how": [[pair, rule way, crowd way, crowd share %]], "ready", "shown", "results": [[pair, way, win|loss|draw|none]]}
 _busy = set()
-status = {"error": None, "ai": AI_ON}
+status = {"error": None, "ai": AI_ON, "crowd": "gemini" if GEMINI_KEY else "claude" if CLAUDE_ON else "rss"}
 
 
 # The first news signal (2026-12-23 19:30 BD) was made by hand before this code ran on the server;
@@ -211,6 +223,148 @@ def parse_ai(text, allowed):
     return {"pairs": pairs[:MAX_PAIRS], "why": str(data.get("why") or "")[:200], "by": "crowd"}
 
 
+def _ask_gemini(nt, items, base=None):
+    """Gemini with Google Search grounding (free tier), same question and answer form as the Claude one."""
+    import urllib.request
+    hm = lambda ts, off: time.strftime("%H:%M", time.gmtime(ts + off))   # noqa: E731
+    events = "\n".join(f"- {n['cur']}: {n.get('title', '')} (forecast {n.get('forecast') or 'n/a'}, "
+                       f"previous {n.get('previous') or 'n/a'})" for n in items)
+    allowed = [p for p in NEWS_PAIRS if not PAIRS or p in PAIRS]
+    said = ", ".join(f"{p} {w}" for p, w in base["pairs"]) if base else "no call (forecast equals previous, or no numbers)"
+    prompt = PROMPT.format(when_utc=hm(nt, 0), when_bd=hm(nt, BD_OFFSET), events=events, rule=said,
+                           max_pairs=MAX_PAIRS, allowed=", ".join(allowed)).replace("Search the web now", "Search Google now")
+    body = json.dumps({"contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                       "tools": [{"google_search": {}}]}).encode()
+    req = urllib.request.Request(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent",
+        data=body, headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        data = json.loads(r.read().decode("utf-8"))
+    parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+    return dict(parse_ai("".join(x.get("text", "") for x in parts), allowed), by="crowd", src="gemini")
+
+
+# Free news feeds: currency names and words that say which way it goes.
+CUR_NAMES = {
+    "USD": r"usd|u\.s\. dollar|us dollar|dollar|greenback|dxy|fed|fomc|powell",
+    "EUR": r"eur|euro|ecb|lagarde",
+    "JPY": r"jpy|japanese yen|yen|boj",
+    "GBP": r"gbp|pound|sterling|cable|boe",
+}
+UP_WORDS = (r"rises?|rising|gains?|gaining|climbs?|rall(?:y|ies)|jumps?|firms?|firmer|strengthens?|stronger|"
+            r"strong|higher|hawkish|tightening|hikes?|beats?|hot|surges?|rebounds?|recovers?|recovery|bullish|"
+            r"advances?|extends? gains|soars?|upbeat|outperforms?")
+DOWN_WORDS = (r"falls?|falling|slips?|dips?|drops?|declines?|weakens?|weaker|weak|lower|dovish|easing|cuts?|"
+              r"miss(?:es)?|slides?|tumbles?|bearish|plunges?|retreats?|sell-?off|under pressure|losses|"
+              r"loses|sinks?|softer|soft|slumps?|underperforms?")
+_PAIR_RE = re.compile(r"\b(EUR|USD|JPY|GBP|AUD|CAD|CHF|NZD)\s*/\s*(EUR|USD|JPY|GBP|AUD|CAD|CHF|NZD)\b", re.I)
+
+
+def _feed_items(now):
+    """(time, text) of the headlines of the last 24 hours from the free forex news feeds."""
+    import html
+    import urllib.request
+    from email.utils import parsedate_to_datetime
+    out = []
+    for url in RSS_FEEDS:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; SignalBot/1.0)"})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                x = r.read().decode("utf-8", "replace")
+        except Exception:
+            continue
+        for it in re.findall(r"<item\b.*?</item>", x, re.S):
+            t = re.search(r"<title>(.*?)</title>", it, re.S)
+            d = re.search(r"<pubDate>(.*?)</pubDate>", it, re.S)
+            if not t:
+                continue
+            try:
+                ts = parsedate_to_datetime(d.group(1).strip()).timestamp() if d else now
+            except (TypeError, ValueError):
+                ts = now
+            if now - 86400 <= ts <= now + 600:
+                text = html.unescape(re.sub(r"<!\[CDATA\[|\]\]>|<[^>]+>", " ", t.group(1)))
+                out.append((ts, " ".join(text.split())))
+    return out
+
+
+def headline_votes(text):
+    """[(currency, +1 | -1)] from one headline: a pair ("EUR/USD rises") votes for its base and against
+    its quote; a currency name votes with the nearest up / down word after it (or "hawkish Fed" before)."""
+    votes = []
+    low = text.lower()
+    words = re.findall(r"[a-z][a-z.\-/]*", low)
+    pol = [1 if re.fullmatch(UP_WORDS, w) else -1 if re.fullmatch(DOWN_WORDS, w) else 0 for w in words]
+
+    def near(i):
+        for j in range(i + 1, min(i + 7, len(words))):
+            if pol[j]:
+                return pol[j]
+        for j in range(max(0, i - 2), i):
+            if pol[j] and words[j] in ("hawkish", "dovish", "strong", "weak", "stronger", "weaker", "upbeat"):
+                return pol[j]
+        return 0
+
+    for m in _PAIR_RE.finditer(text):
+        b, q = m.group(1).upper(), m.group(2).upper()
+        i = len(re.findall(r"[a-z][a-z.\-/]*", low[:m.end()])) - 1
+        v = near(i)
+        if v:
+            votes += [(b, v), (q, -v)]
+    plain = _PAIR_RE.sub(" ", text).lower()
+    words = re.findall(r"[a-z][a-z.\-/]*", plain)
+    pol = [1 if re.fullmatch(UP_WORDS, w) else -1 if re.fullmatch(DOWN_WORDS, w) else 0 for w in words]
+    for cur, names in CUR_NAMES.items():
+        for i, w in enumerate(words):
+            if re.fullmatch(names, w) or (i + 1 < len(words) and re.fullmatch(names, w + " " + words[i + 1])):
+                v = near(i)
+                if v:
+                    votes.append((cur, v))
+                    break
+    return votes
+
+
+def feed_crowd(now, allowed):
+    """The crowd from the free news feeds: per pair the side most headline votes take and their share."""
+    items = _feed_items(now)
+    if not items:
+        raise RuntimeError("no news feed answered")
+    score, total = {}, {}
+    for _ts, text in items:
+        for cur, v in headline_votes(text):
+            score[cur] = score.get(cur, 0) + v
+            total[cur] = total.get(cur, 0) + 1
+    pairs = []
+    for p in allowed:
+        b, q = p[:3], p[3:]
+        up = (total.get(b, 0) + score.get(b, 0)) / 2 + (total.get(q, 0) - score.get(q, 0)) / 2
+        n = total.get(b, 0) + total.get(q, 0)
+        if n and up * 2 != n:
+            way = "up" if up * 2 > n else "down"
+            share = round(100 * (up if way == "up" else n - up) / n)
+            pairs.append([p, way, share])
+    if not pairs:
+        raise RuntimeError("the headlines give no side")
+    strong = sorted((c for c in score if score[c] > 0), key=lambda c: -score[c])
+    weak = sorted((c for c in score if score[c] < 0), key=lambda c: score[c])
+    why = " · ".join(([f"খবরে {'/'.join(strong[:2])} শক্ত"] if strong else []) +
+                     ([f"{'/'.join(weak[:2])} দুর্বল"] if weak else []))
+    return {"pairs": pairs[:MAX_PAIRS], "why": why, "by": "crowd", "src": "rss", "headlines": len(items)}
+
+
+def _crowd(nt, items, base):
+    """Free first: Gemini (free key) or Claude (paid key) if set; the free news feeds when there is no key
+    or the search fails."""
+    allowed = [p for p in NEWS_PAIRS if not PAIRS or p in PAIRS]
+    if GEMINI_KEY or CLAUDE_ON:
+        try:
+            return _ask_gemini(nt, items, base) if GEMINI_KEY else dict(_ask_ai(nt, items, base), src="claude")
+        except Exception as exc:
+            status["error"] = f"search {type(exc).__name__}: {str(exc)[:120]}"
+            print(f"news_view: web search failed, using the news feeds: {status['error']}", flush=True)
+    return feed_crowd(time.time(), allowed)
+
+
 def combine(base, crowd):
     """Forecast rule + the crowd from the web, pair by pair (user, 2026-12-24): agree -> that way; no rule
     call -> the crowd; disagree -> the crowd if at least CROWD_WINS % of its sources agree, else the rule."""
@@ -230,7 +384,7 @@ def combine(base, crowd):
             pairs.append([p, w])
             how.append([p, w, None, 0])
     return {"pairs": pairs[:MAX_PAIRS], "why": crowd.get("why") or (base or {}).get("why", ""),
-            "by": "rule+crowd" if base else "crowd", "how": how}
+            "by": "rule+crowd" if base else "crowd", "src": crowd.get("src"), "how": how}
 
 
 def _work(nt, items):
@@ -243,7 +397,7 @@ def _work(nt, items):
     view = None
     if AI_ON:
         try:
-            view = combine(base, _ask_ai(nt, items, base))
+            view = combine(base, _crowd(nt, items, base))
             status["error"] = None
         except Exception as exc:   # no package, network, odd answer: the rule's call stays
             status["error"] = f"{type(exc).__name__}: {str(exc)[:120]}"
