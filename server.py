@@ -44,6 +44,10 @@ try:
     import ml_live   # the ML signal on Quotex's live prices (user, 2026-12-23: replaces the old rules)
 except ImportError:  # numpy missing: the site still shows prices, but gives no signals
     ml_live = None
+try:
+    import ml_six    # the six-model signal (user, 2026-12-24): ML4 ML8 ML5 ML7 ML11 ML6, decided at the close
+except ImportError:  # numpy missing (ml_live) - scikit-learn is only needed when the models load
+    ml_six = None
 
 PORT = int(os.environ.get("PORT", "8000"))
 HOST = os.environ.get("HOST", "127.0.0.1")   # VPS: HOST=0.0.0.0 (or keep 127.0.0.1 behind nginx)
@@ -1035,8 +1039,12 @@ def analyse(fresh=True):
 # Prices come from Yahoo, so a broker's own feed can differ by a few points.
 
 RESULT_MIN_STARS = 4
-LOCK_FROM, LOCK_TO = 50, 58   # seconds of the minute when the next minute's signals are locked
-LOCK_MAX = 2                  # user (2026-12-22): at most 2 signals a minute IN ALL, the strongest first
+LOCK_FROM, LOCK_TO = 50, 58   # (ml-1, no longer used for signals) seconds the next minute's signals were locked
+LOCK_MAX = 2                  # (ml-1) user (2026-12-22): at most 2 signals a minute IN ALL, the strongest first
+# ml-6 (user, 2026-12-24): the six models decide right after the candle closes ("ক্যান্ডেল ক্লোজ এর পরে সিদ্ধান্ত
+# নিবা"), for the candle that has just started. All signals of the minute are shown, best model first
+# (100-130 a day wanted); Telegram still gets only the best one of each minute. SIX_MAX_PER_MIN caps it.
+SIX_FROM, SIX_TO = 1.5, 12    # seconds after the close when the six models may run (candle's last ticks in)
 SHOW_OTC = False              # user (2026-12-22): no Quotex OTC signals, only Quotex's LIVE market
 # Pairs Quotex usually offers as a LIVE (non-OTC) market. NZD pairs are left out: on Quotex they
 # are mostly OTC only (user saw NZDCHF only as OTC). Change it with the env var QUOTEX_LIVE_PAIRS.
@@ -1059,7 +1067,7 @@ def quotex_live(pair):
     return asked if asked is not None else pair in QUOTEX_LIVE_PAIRS
 # ml-1 (user, 2026-12-23): the machine-learning signal replaces the user's MTF + Bollinger rules (those are in
 # git tag backup1). Results are shown for the current rule only; older ones stay in the file.
-RULE_VERSION = "ml-1"
+RULE_VERSION = "ml-6"   # ml-6 (user, 2026-12-24): six models at the close; ml-1 results stay in the file
 RESULTS_FILE = Path(__file__).parent / "data" / "results.json"
 RESULTS_KEEP = 2000
 TRACK_EVERY = 20             # seconds between background checks (also runs with no browser open)
@@ -1171,38 +1179,56 @@ def compare_closes(sources, a, b, direction):
     return draw
 
 
+_six_done = set()   # entry minutes the six models already ran for
+
+
+def _six_picks(now):
+    """Second 1.5-12 of each minute: the six models read the candle that has just closed and give the
+    signals for the candle now running (entry = this minute). Signal hours only (user); none from 15 min
+    before to 15 min after red news, on the site too: then only the news signal shows (user, 2026-12-23).
+    Returns (entry minute, [signals] or None)."""
+    entry = int(now) // 60 * 60
+    if not (ml_six and ml_live and SIX_FROM <= now % 60 < SIX_TO) or entry in _six_done:
+        return entry, None
+    _six_done.add(entry)
+    for old in [m for m in _six_done if m < entry - 3600]:
+        _six_done.discard(old)
+    if not (signal_hours_open(entry) and not tg_notify.news_block(entry) and ml_live.available()
+            and ml_six.available()):
+        return entry, None
+    return entry, ml_six.pick(entry - 60, {p for p in ml_live.PAIRS if quotex_live(p)})
+
+
 def record_and_resolve(data):
     now = data["serverTime"]
     news = ff_calendar.news(now, 3 * 3600)
     tg_notify._news = list(news)          # the news gate below (tick() keeps it fresh too)
     src = get_source("1m")
     changed = False
+    sec = now % 60
+    entry, picks = _six_picks(now)   # the models run outside the lock: they take a few seconds
     with _trades_lock:
-        # Lock the next minute's signals 10-2 seconds before the candle closes. A locked signal stays on
-        # screen for the whole trade minute, then leaves and its result shows (user, 2026-12-21).
-        sec = now % 60
-        entry = int(now) // 60 * 60 + 60
-        # signal hours only (user); none from 15 min before to 15 min after red news, on the site too:
-        # then only the news signal shows (user, 2026-12-23)
-        # ML signal (user, 2026-12-24): pair, time and UP / DOWN are locked at second 50-55 on Quotex's own
-        # running candle; the same UP / DOWN sticker follows the moment the candle starts. No AVOID (user).
-        if (ml_live and ml_live.available() and LOCK_FROM <= sec < LOCK_FROM + 5 and signal_hours_open(entry)
-                and not tg_notify.news_block(entry)
-                and not any(t.get("rule") == RULE_VERSION and t["entryTime"] == entry for t in _trades)):
-            picks = ml_live.pick(entry - 60, {p for p in ml_live.PAIRS if quotex_live(p)}, LOCK_MAX)
-            for pair, p_up in picks:
+        # A signal stays on screen for the whole trade minute, then leaves and its result shows (user, 2026-12-21).
+        if picks:
+            for g in picks:
+                pair = g["pair"]
+                if any(t.get("rule") == RULE_VERSION and t["entryTime"] == entry and t["pair"] == pair
+                       for t in _trades):
+                    continue
                 _trades.append({
                     "id": f"{pair}-{entry}", "rule": RULE_VERSION, "market": "real", "pair": pair,
-                    "dir": "up" if p_up > .5 else "down", "kind": "ml", "stars": 5, "super": False,
-                    "checks": {"ml": round(p_up, 3)}, "signalAt": now, "signalPrice": ml_live.price(pair),
+                    "dir": g["dir"], "kind": "ml", "stars": 5, "super": False,
+                    "checks": {"ml": g["conf"], "best": g["best"], "models": g["models"]},
+                    "signalAt": now, "signalPrice": ml_live.price(pair),
                     "entryTime": entry, "entryPrice": None,
                     "r1": "pending", "r1Price": None, "r2": "pending", "r2Price": None,
                 })
-                tg_notify.signal(_trades[-1], round(100 * abs(p_up - .5)))   # the channel: the strongest one
-                print(f"ml: {pair} {_trades[-1]['dir'].upper()} p_up={p_up:.3f} locked at :{sec:04.1f}", flush=True)
+                # the channel gets one a minute: the best model's (rank 0 = ML4), then the surest
+                tg_notify.signal(_trades[-1], (10 - g["rank"]) * 1000 + round(1000 * g["conf"]))
+                print(f"six: {pair} {g['dir'].upper()} {g['best']} {g['models']} conf={g['conf']} at :{sec:04.1f}",
+                      flush=True)
                 changed = True
-            if picks:
-                tg_notify.flush(entry)   # the card now (by :55); the UP / DOWN sticker lands when the candle starts
+            tg_notify.flush(entry)
 
         for t in _trades:
             if t["r2"] != "pending":
@@ -1325,9 +1351,10 @@ def tracker_loop():
             _errors.pop("tracker", None)
         except Exception as exc:  # never let the tracker die
             _errors["tracker"] = str(exc)
-        # wake at these seconds: 50/54 lock the next minute's signals, the rest check results
+        # wake at these seconds: 1.6 runs the six models on the candle that has just closed (2.5 / 4 retry if
+        # the tracker was busy), the rest check results (right after the close: result at once)
         sec = clock.now() % 60
-        marks = (0.8, 2, 4, 8, 15, 25, 35, LOCK_FROM + 0.5, LOCK_FROM + 4.5)   # right after the close: result at once
+        marks = (0.8, SIX_FROM + 0.1, 2.5, 4, 8, 15, 25, 35, 50)
         time.sleep(min((m - sec) % 60 or 60 for m in marks))
 
 
@@ -1363,6 +1390,7 @@ def build_api():
         r.pop("hist", None)
     data["lockFrom"] = LOCK_FROM
     data["ml"] = ml_live.info() if ml_live else {"model": False}
+    data["six"] = ml_six.info(data["serverTime"]) if ml_six else {"model": False}
     data["hours"] = signal_hours(data["serverTime"])
     data["news"] = ff_calendar.news(data["serverTime"])   # red news: the page warns 20 min before to 20 min after
     for n in data["news"]:                                 # news signal: UP / DOWN per pair from 5 min before (user)
@@ -1480,12 +1508,20 @@ if __name__ == "__main__":
     fast_feed.start(PAIRS)
     otc_feed.watch_real(PAIRS)
     if ml_live and ml_live.available():
-        otc_feed.watch_ml(ml_live.PAIRS)   # Quotex ticks of the 20 live pairs -> the ML signal
+        print(f"Quotex candles from disk: {ml_live.load_saved()} pairs", flush=True)
+        ml_live.start_saver()              # data/qx_bars.json every 10 min: a restart only fetches the gap
+        otc_feed.watch_ml(ml_live.PAIRS)   # Quotex ticks of the 20 live pairs -> the six-model signal
     otc_feed.start()
     ff_calendar.start()
     print("Quotex OTC: " + ("on" if otc_feed.enabled() else "off - set QUOTEX_EMAIL and QUOTEX_PASSWORD to switch it on"), flush=True)
-    print("ML signal: " + ("on" if ml_live and ml_live.available() and otc_feed.enabled()
-                           else "OFF - needs numpy, models/qx20.npz and the Quotex login"), flush=True)
+    six_ok = bool(ml_six and ml_live and ml_live.available() and ml_six.available())
+    if six_ok and otc_feed.enabled():
+        print(f"Six-model signal: on (a pair starts once it has {ml_six.MIN_DAYS:g} days of Quotex candles)", flush=True)
+    elif six_ok:
+        print("Six-model signal: OFF - needs the Quotex login (QUOTEX_EMAIL / QUOTEX_PASSWORD) for Quotex's prices", flush=True)
+    else:
+        why = (ml_six.status["error"] if ml_six else None) or "needs numpy, pandas, joblib, scikit-learn 1.9.1 and models/"
+        print(f"Six-model signal: OFF - {why}", flush=True)
     threading.Thread(target=tracker_loop, daemon=True).start()
     print(f"Signal server running:  http://{'localhost' if HOST == '127.0.0.1' else HOST}:{PORT}", flush=True)
     print(f"Signal results are saved in {RESULTS_FILE}")

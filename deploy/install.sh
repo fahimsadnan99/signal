@@ -59,6 +59,12 @@ if [ "$PY" = "$VENV/bin/python" ]; then
 else
   apt-get install -y python3-numpy || echo "!! Could not install numpy - no ML signals."
 fi
+echo "==> scikit-learn 1.9.1, pandas, joblib (the six-model signal ML4-ML11; the model file needs this exact scikit-learn)"
+if [ "$PY" = "$VENV/bin/python" ]; then
+  "$VENV/bin/pip" install -q "scikit-learn==1.9.1" pandas joblib || echo "!! Could not install scikit-learn - no six-model signals."
+else
+  echo "!! The six-model signal needs Python 3.12+ with the venv (scikit-learn 1.9.1) - no signals without it."
+fi
 echo "==> Pillow (pictures for the Telegram result chart; without it the channel gets stickers only)"
 if [ "$PY" = "$VENV/bin/python" ]; then
   "$VENV/bin/pip" install -q --upgrade pillow || echo "!! Could not install Pillow - no result charts."

@@ -14,6 +14,7 @@ Prices: Quotex's own live ticks (otc_feed streams the 20 live pairs into add_tic
 candles here, after ~12 hours of Quotex 1-minute history at start (add_history). Inputs: ml_features.py,
 model: ml_model.py (models/qx20.npz).
 """
+import json
 import os
 import threading
 import time
@@ -27,6 +28,12 @@ PAIRS = MF.PAIRS
 LOCK_CONF = float(os.environ.get("ML_LOCK_CONF", "0.10"))     # |p - 0.5| at second 50-55 to lock a signal (60%)
 TICK_MAX_AGE = 20     # a pair with no tick for this long is not used (market closed / feed stuck)
 WARM = 620            # minutes of history a pair needs before it can be used (slowest input: 600)
+# The six-model signal (ml_six.py) reads days of these candles (its 4-hour trend needs them), so keep more
+# than the ML1 inputs need and save them to disk: a restart then only fetches the gap from Quotex.
+KEEP_DAYS = float(os.environ.get("SIX_HISTORY_DAYS", "10"))
+KEEP_MIN = max(MF.HISTORY + 120, int(KEEP_DAYS * 1440) + 120)
+SAVE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "qx_bars.json")
+SAVE_EVERY = 600      # seconds
 
 _lock = threading.Lock()
 _bars = {p: {} for p in PAIRS}      # minute start -> [open, high, low, close], Quotex's price
@@ -69,11 +76,81 @@ def add_tick(pair, t, price):
         r = b.get(m)
         if r is None:
             b[m] = [price, price, price, price]
-            if len(b) > MF.HISTORY + 120:
-                for k in sorted(b)[:len(b) - MF.HISTORY - 60]:
+            if len(b) > KEEP_MIN + 60:
+                for k in sorted(b)[:len(b) - KEEP_MIN]:
                     del b[k]
         else:
             r[1], r[2], r[3] = max(r[1], price), min(r[2], price), price
+
+
+def history_seconds(pair, now):
+    """How far back Quotex history should be fetched for this pair: the whole KEEP_DAYS, or only the gap
+    since the newest saved candle (plus an hour of overlap) when the disk copy already holds the rest."""
+    with _lock:
+        b = _bars.get(pair) or {}
+        if b and min(b) <= now - KEEP_DAYS * 86400 + 3600:
+            return int(max(now - max(b) + 3600, (MF.HISTORY + 20) * 60))
+    return int(KEEP_DAYS * 86400)
+
+
+def snapshot(lo, hi):
+    """{pair: {minute: (o, h, l, c)}} of the candles that start between lo and hi (both included)."""
+    with _lock:
+        return {p: {m: tuple(v) for m, v in b.items() if lo <= m <= hi} for p, b in _bars.items() if b}
+
+
+def days_of_history(pair, now):
+    with _lock:
+        b = _bars.get(pair)
+        return (now - min(b)) / 86400 if b else 0.0
+
+
+def tick_fresh(pair):
+    return time.time() - _seen.get(pair, 0) <= TICK_MAX_AGE
+
+
+def save():
+    """Write the finished candles to data/qx_bars.json (atomic replace)."""
+    now = time.time()
+    with _lock:
+        data = {p: [[m, *v] for m, v in sorted(b.items()) if m + 60 <= now] for p, b in _bars.items() if b}
+    if not data:
+        return
+    os.makedirs(os.path.dirname(SAVE_FILE), exist_ok=True)
+    tmp = SAVE_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, separators=(",", ":"))
+    os.replace(tmp, SAVE_FILE)
+
+
+def load_saved(now=None):
+    """Read data/qx_bars.json at start (candles older than KEEP_DAYS are dropped)."""
+    now = now or time.time()
+    try:
+        with open(SAVE_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return 0
+    lo = now - KEEP_DAYS * 86400 - 3600
+    n = 0
+    for p, rows in data.items():
+        if p in _bars:
+            add_history(p, {int(r[0]): r[1:5] for r in rows if r[0] >= lo}, now)
+            n += 1
+    return n
+
+
+def _saver():
+    while True:
+        time.sleep(SAVE_EVERY)
+        try:
+            save()
+        except Exception as exc:          # a full disk must not stop the signals
+            status["error"] = f"save: {exc}"
+
+
+def start_saver():
+    threading.Thread(target=_saver, name="qx-bars-save", daemon=True).start()
 
 
 def _warm(pair, now):

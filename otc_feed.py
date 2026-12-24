@@ -387,12 +387,13 @@ async def _ml_pump(client):
 
 
 async def _ml_history(client):
-    """~12 hours of Quotex 1-minute candles per live pair, so the ML inputs are ready at once."""
+    """Quotex 1-minute candles per live pair: the days the six-model signal needs (ml_live.KEEP_DAYS), or only
+    the gap since the copy saved on disk. 10 days take ~1.5 min a pair the first time."""
     import ml_live
     for p in _ml_pairs:
         for attempt in range(3):
             try:
-                got = await client.get_historical_candles(p, (ml_live.MF.HISTORY + 20) * 60, 60, max_workers=1)
+                got = await client.get_historical_candles(p, ml_live.history_seconds(p, time.time()), 60, max_workers=1)
                 rows = _parse(got, 60)
                 if rows:
                     ml_live.add_history(p, rows, time.time())
