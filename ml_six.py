@@ -84,6 +84,19 @@ def yahoo_ready(minute, allowed):
             and yahoo_bars.days_of_history(p, minute) >= MIN_DAYS]
 
 
+def yahoo_early(minute, now, allowed):
+    """{pair: running candle} of the pairs Yahoo can give a signal for before `minute` has closed."""
+    if yahoo_bars is None:
+        return {}
+    out = {}
+    for p in ml_live.PAIRS:
+        if p in allowed and yahoo_bars.days_of_history(p, minute) >= MIN_DAYS:
+            bar = yahoo_bars.running(p, minute, now)
+            if bar:
+                out[p] = bar
+    return out
+
+
 def _calibrate():
     """Yahoo cut-offs: per model the confidence that gives LEVELS[k] signals a day on Yahoo's last CAL_DAYS
     days (signal hours 14:00-24:00 BD = 08:00-18:00 UTC)."""
@@ -117,15 +130,16 @@ def yahoo_cuts():
     return _ycal["cuts"] or YAHOO_CUTS_START
 
 
-def pick(minute, allowed, feed="quotex"):
-    """Signals for the candle that starts at minute + 60, from the finished candle `minute`.
+def pick(minute, allowed, feed="quotex", live=None):
+    """Signals for the candle that starts at minute + 60, from the candle `minute`: finished, or as far as it
+    has run (second 50: Quotex's running candle is in ml_live, Yahoo's comes in `live` = yahoo_early()).
     feed "quotex": Quotex's candles (ml_live); "yahoo": Yahoo's candles with Yahoo's cut-offs (fallback).
     Returns [{pair, dir, best, models, conf, rank, feed}] best first."""
     import six_features as FE
     pack = _load()
     t0 = time.time()
     if feed == "yahoo":
-        use = set(yahoo_ready(minute, allowed))
+        use = set(yahoo_ready(minute, allowed)) if live is None else set(live)
         cuts = yahoo_cuts()
     else:
         use = set(ready_pairs(minute + 60, allowed))
@@ -134,6 +148,8 @@ def pick(minute, allowed, feed="quotex"):
         return []
     lo = minute - int(HISTORY_DAYS * 86400)
     bars = yahoo_bars.snapshot(lo, minute) if feed == "yahoo" else ml_live.snapshot(lo, minute)
+    for p, bar in (live or {}).items():
+        bars.setdefault(p, {})[minute] = bar
     try:
         R = FE.rows_at(bars, minute)
     except Exception as exc:                   # never let a bad candle stop the server

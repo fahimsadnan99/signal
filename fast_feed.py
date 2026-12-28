@@ -46,6 +46,7 @@ _started = False
 _raw_truefx = {}   # pair -> (raw mid, seen_at)
 _raw_yahoo = {}    # pair -> (Yahoo price, its tick time): NZD/JPY is the NZD leg of the fine crosses
 _fine = {}         # pair -> when it was last priced from TrueFX legs (Yahoo's own 4-digit price is then skipped)
+on_yahoo = None    # called with (pair, Yahoo price, its tick time) at every poll: yahoo_bars' running candle
 _offset = {}       # pair -> Yahoo price minus TrueFX mid (smoothed): keeps live prices on Yahoo's scale,
                    # because the indicators run on Yahoo's history (TrueFX read 0.3-1.2 pips higher)
 
@@ -225,6 +226,8 @@ def _poll_yahoo():
                 continue
             pair, price = item["symbol"].replace("=X", ""), float(price)
             _raw_yahoo[pair] = (price, float(tick))
+            if on_yahoo:
+                on_yahoo(pair, price, float(tick))
             if use_truefx and now - _fine.get(pair, 0) < 3:
                 continue                 # priced with 5 decimals from TrueFX legs (_fine_crosses)
             raw = _raw_truefx.get(pair)

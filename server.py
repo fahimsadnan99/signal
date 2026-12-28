@@ -1044,13 +1044,15 @@ def analyse(fresh=True):
 # Prices come from Yahoo, so a broker's own feed can differ by a few points.
 
 RESULT_MIN_STARS = 4
-LOCK_FROM, LOCK_TO = 50, 58   # (ml-1, no longer used for signals) seconds the next minute's signals were locked
+# ml-7 (user, 2026-12-28): the site and Telegram get the signal at second 50-55 of the running candle, for the
+# NEXT candle: Quotex prices when a pair has them, else Yahoo's. The extension and the app get their own
+# signals (rule EXT_RULE) right after the candle closes, from Quotex prices only.
+LOCK_FROM, LOCK_TO = 50, 55
 LOCK_MAX = 2                  # (ml-1) user (2026-12-22): at most 2 signals a minute IN ALL, the strongest first
 # ml-6 (user, 2026-12-24): the six models decide right after the candle closes ("ক্যান্ডেল ক্লোজ এর পরে সিদ্ধান্ত
 # নিবা"), for the candle that has just started. All signals of the minute are shown, best model first
 # (100-130 a day wanted); Telegram still gets only the best one of each minute. SIX_MAX_PER_MIN caps it.
 SIX_FROM, SIX_TO = 1.5, 12    # seconds after the close when the six models may run (candle's last ticks in)
-YAHOO_FROM, YAHOO_TO = 9.5, 20   # Yahoo fallback: after yahoo_bars' second-8 poll has the closed candle
 SHOW_OTC = False              # user (2026-12-22): no Quotex OTC signals, only Quotex's LIVE market
 # Pairs Quotex usually offers as a LIVE (non-OTC) market. NZD pairs are left out: on Quotex they
 # are mostly OTC only (user saw NZDCHF only as OTC). Change it with the env var QUOTEX_LIVE_PAIRS.
@@ -1073,7 +1075,8 @@ def quotex_live(pair):
     return asked if asked is not None else pair in QUOTEX_LIVE_PAIRS
 # ml-1 (user, 2026-12-23): the machine-learning signal replaces the user's MTF + Bollinger rules (those are in
 # git tag backup1). Results are shown for the current rule only; older ones stay in the file.
-RULE_VERSION = "ml-6"   # ml-6 (user, 2026-12-24): six models at the close; ml-1 results stay in the file
+RULE_VERSION = "ml-7"   # ml-7 (user, 2026-12-28): the six models at second 50; older results stay in the file
+EXT_RULE = "ml-7x"      # the extension / app signals at the close: judged like the others, not shown on the site
 RESULTS_FILE = Path(__file__).parent / "data" / "results.json"
 RESULTS_KEEP = 2000
 TRACK_EVERY = 20             # seconds between background checks (also runs with no browser open)
@@ -1081,7 +1084,8 @@ VOID_AFTER = 20 * 60         # no price data this long after entry (market close
 BD_OFFSET = 6 * 3600         # Bangladesh time, for "today"
 # Signal hours (user, 2026-12-22): only the London + New York part of the day, 2 PM to 12 midnight
 # Bangladesh time, Monday to Friday. No signals in the Sydney/Tokyo hours or on Saturday/Sunday.
-SIGNAL_FROM_H, SIGNAL_TO_H = 14, 24
+SIGNAL_FROM_H = 14
+SIGNAL_TO_H = int(os.environ.get("SIGNAL_TO_H", "24"))   # 25 = until 1 AM (user, 2026-12-24: testing till 1 AM)
 SIGNAL_DAYS = (0, 1, 2, 3, 4)   # Mon..Fri (Python weekday, Bangladesh date)
 
 
@@ -1093,6 +1097,9 @@ def signal_hours_open(ts):
     """May a trade start at this moment? (Bangladesh time, Mon-Fri, 14:00-24:00, not a day when
     London and New York are both on bank holiday on Forex Factory - user)"""
     t = time.gmtime(ts + BD_OFFSET)
+    if t.tm_hour < SIGNAL_TO_H - 24:          # after midnight: still the evening session of the day before
+        return (time.gmtime(ts + BD_OFFSET - 86400).tm_wday in SIGNAL_DAYS
+                and not ff_calendar.off(_bd_day(ts - 86400)))
     return (t.tm_wday in SIGNAL_DAYS and SIGNAL_FROM_H <= t.tm_hour < SIGNAL_TO_H
             and not ff_calendar.off(_bd_day(ts)))
 
@@ -1205,26 +1212,76 @@ def _six_picks(now):
     return entry, ml_six.pick(entry - 60, {p for p in ml_live.PAIRS if quotex_live(p)})
 
 
-_yahoo_done = set()   # entry minutes the Yahoo fallback already ran for
+_early_done = set()   # entry minutes the signal at second 50 was already worked out for
 
 
-def _yahoo_picks(now):
-    """Yahoo fallback (user, 2026-12-24): the six models on Yahoo's candles, only for pairs that have no
-    Quotex prices (no browser with the extension and no server login, or too little Quotex history).
-    Lower accuracy (test: 50.5 % first trade on Quotex); marked feed "yahoo". Returns (entry, [signals] or None)."""
-    entry = int(now) // 60 * 60
-    if not (ml_six and ml_live and yahoo_bars and YAHOO_FROM <= now % 60 < YAHOO_TO) or entry in _yahoo_done:
+def _early_picks(now):
+    """Second 50-55 (user, 2026-12-28): the six models read the RUNNING candle and give the signals for the
+    next one. A pair with Quotex prices uses those; the others use Yahoo's (lower accuracy, marked feed
+    "yahoo"). Returns (entry minute, [signals] or None)."""
+    minute = int(now) // 60 * 60
+    entry = minute + 60
+    if not (ml_six and ml_live and LOCK_FROM <= now % 60 < LOCK_TO) or entry in _early_done:
         return entry, None
-    _yahoo_done.add(entry)
-    for old in [m for m in _yahoo_done if m < entry - 3600]:
-        _yahoo_done.discard(old)
+    _early_done.add(entry)
+    for old in [m for m in _early_done if m < entry - 3600]:
+        _early_done.discard(old)
     if not (signal_hours_open(entry) and not tg_notify.news_block(entry) and ml_six.available()):
         return entry, None
-    quotex = set(ml_six.ready_pairs(entry, set(ml_live.PAIRS)))
-    allowed = {p for p in ml_live.PAIRS if quotex_live(p) and p not in quotex}
-    if not allowed:
+    live = {p for p in ml_live.PAIRS if quotex_live(p)}
+    quotex = set(ml_six.ready_pairs(entry, live)) if ml_live.available() else set()
+    picks = ml_six.pick(minute, quotex) if quotex else []
+    yahoo = ml_six.yahoo_early(minute, now, live - quotex)
+    if yahoo:
+        picks += ml_six.pick(minute, set(yahoo), feed="yahoo", live=yahoo)
+    late = clock.now() - minute
+    if picks and late > LOCK_TO + 0.5:      # user: between second 50 and 55, not later
+        print(f"six: {len(picks)} signals ready at second {late:.1f}, too late, dropped", flush=True)
         return entry, None
-    return entry, ml_six.pick(entry - 60, allowed, feed="yahoo")
+    picks.sort(key=lambda g: (g.get("feed") == "yahoo", g["rank"], -g["conf"]))   # Quotex prices first
+    return entry, picks
+
+
+_ext = {"minute": None}   # last closed candle the extension / app signals were worked out for
+
+
+def _new_trade(g, entry, rule):
+    pair, yahoo = g["pair"], g.get("feed") == "yahoo"
+    return {
+        "id": f"{pair}-{entry}" + ("-x" if rule == EXT_RULE else ""), "rule": rule, "market": "real", "pair": pair,
+        "dir": g["dir"], "kind": "ml", "stars": 3 if yahoo else 5, "super": False,
+        "checks": {"ml": g["conf"], "best": g["best"], "models": g["models"]},
+        "feed": g.get("feed", "quotex"),
+        "signalAt": clock.now(),
+        "signalPrice": yahoo_bars.price(pair) if yahoo else ml_live.price(pair),
+        "entryTime": entry, "entryPrice": None,
+        "r1": "pending", "r1Price": None, "r2": "pending", "r2Price": None,
+    }
+
+
+def _add_picks(picks, entry, rule):
+    """Record the signals of one minute (call with _trades_lock held). True when something was added."""
+    have = {t["pair"] for t in _trades if t.get("rule") == rule and t["entryTime"] == entry}
+    new = [g for g in picks or [] if g["pair"] not in have]
+    for g in new:
+        t = _new_trade(g, entry, rule)
+        _trades.append(t)
+        if rule == RULE_VERSION:   # the channel gets one a minute: the best model's (rank 0 = ML4), then the surest
+            tg_notify.signal(t, (10 - g["rank"]) * 1000 + round(1000 * g["conf"]) - (100000 if t["feed"] == "yahoo" else 0))
+        print(f"{rule} {t['feed']}: {t['pair']} {t['dir'].upper()} {g['best']} {g['models']} conf={g['conf']} at :{t['signalAt'] % 60:04.1f}",
+              flush=True)
+    if new and rule == RULE_VERSION:
+        tg_notify.flush(entry)
+    return bool(new)
+
+
+def early_signals():
+    """The site / Telegram signals of second 50-55, on their own so that nothing slower runs before them."""
+    entry, picks = _early_picks(clock.now())
+    if picks:
+        with _trades_lock:
+            if _add_picks(picks, entry, RULE_VERSION):
+                _save_trades()
 
 
 def record_and_resolve(data):
@@ -1233,34 +1290,12 @@ def record_and_resolve(data):
     tg_notify._news = list(news)          # the news gate below (tick() keeps it fresh too)
     src = get_source("1m")
     changed = False
-    sec = now % 60
-    entry, picks = _six_picks(now)   # the models run outside the lock: they take a few seconds
-    if picks is None:
-        entry, picks = _yahoo_picks(now)
+    ext_entry, ext_picks = _six_picks(now)   # the models run outside the lock: they take a few seconds
+    if SIX_FROM <= now % 60 < SIX_TO:
+        _ext["minute"] = ext_entry - 60
     with _trades_lock:
         # A signal stays on screen for the whole trade minute, then leaves and its result shows (user, 2026-12-21).
-        if picks:
-            for g in picks:
-                pair = g["pair"]
-                if any(t.get("rule") == RULE_VERSION and t["entryTime"] == entry and t["pair"] == pair
-                       for t in _trades):
-                    continue
-                _trades.append({
-                    "id": f"{pair}-{entry}", "rule": RULE_VERSION, "market": "real", "pair": pair,
-                    "dir": g["dir"], "kind": "ml", "stars": 3 if g.get("feed") == "yahoo" else 5, "super": False,
-                    "checks": {"ml": g["conf"], "best": g["best"], "models": g["models"]},
-                    "feed": g.get("feed", "quotex"),
-                    "signalAt": now,
-                    "signalPrice": yahoo_bars.price(pair) if g.get("feed") == "yahoo" else ml_live.price(pair),
-                    "entryTime": entry, "entryPrice": None,
-                    "r1": "pending", "r1Price": None, "r2": "pending", "r2Price": None,
-                })
-                # the channel gets one a minute: the best model's (rank 0 = ML4), then the surest
-                tg_notify.signal(_trades[-1], (10 - g["rank"]) * 1000 + round(1000 * g["conf"]))
-                print(f"six{'-yahoo' if g.get('feed') == 'yahoo' else ''}: {pair} {g['dir'].upper()} {g['best']} {g['models']} conf={g['conf']} at :{sec:04.1f}",
-                      flush=True)
-                changed = True
-            tg_notify.flush(entry)
+        changed |= _add_picks(ext_picks, ext_entry, EXT_RULE)
 
         for t in _trades:
             if t["r2"] != "pending":
@@ -1332,7 +1367,7 @@ def results_summary(now):
     day = lambda t: int((t + BD_OFFSET) // 86400)
     today = day(now)
     with _trades_lock:
-        every = [dict(t) for t in _trades]
+        every = [dict(t) for t in _trades if t.get("rule") != EXT_RULE]
     for t in every:
         t["final"] = _final(t)
     trades = [t for t in every if t.get("rule") == RULE_VERSION]
@@ -1353,11 +1388,11 @@ def results_summary(now):
     }
 
 
-def locked_signals(now):
+def locked_signals(now, rule=RULE_VERSION):
     """Signals on screen: locked for the next minute, the trade minute still running, or - after a
     loss (or while the result is not known yet) - the 1-step MTG minute still running."""
     with _trades_lock:
-        out = [dict(t) for t in _trades if t.get("rule") == RULE_VERSION and t["signalAt"] <= now
+        out = [dict(t) for t in _trades if t.get("rule") == rule and t["signalAt"] <= now
                and now < _card_end(t) + SHOW_RESULT]
     for t in out:
         t["final"] = _final(t)
@@ -1379,14 +1414,16 @@ def _card_end(t):
 def tracker_loop():
     while True:
         try:
+            early_signals()
             record_and_resolve(analyse(fresh=True))
             _errors.pop("tracker", None)
         except Exception as exc:  # never let the tracker die
             _errors["tracker"] = str(exc)
-        # wake at these seconds: 1.6 runs the six models on the candle that has just closed (2.5 / 4 retry if
-        # the tracker was busy), the rest check results (right after the close: result at once)
+        # wake at these seconds: 1.6 runs the six models on the candle that has just closed (extension / app;
+        # 2.5 / 4 retry if the tracker was busy), 50.1 on the running one (site; 51.5 / 53 retry), the rest
+        # check results (right after the close: result at once)
         sec = clock.now() % 60
-        marks = (0.8, SIX_FROM + 0.1, 2.5, 4, 8, YAHOO_FROM + 0.1, 12, 15, 25, 35, 50)
+        marks = (0.8, SIX_FROM + 0.1, 2.5, 4, 8, 12, 15, 25, 35, LOCK_FROM + 0.1, 51.5)
         time.sleep(min((m - sec) % 60 or 60 for m in marks))
 
 
@@ -1523,23 +1560,40 @@ class Handler(SimpleHTTPRequestHandler):
             self._api()
         elif self.path.startswith("/api/ext"):
             self._ext()
+        elif self.path.startswith("/api/close-signal"):
+            self._close_signal()
         elif self.path.startswith("/api/feed/status"):
             self._send(200, json.dumps(crowd_feed.info()).encode(), "application/json", "no-store")
         else:
             self._static()
 
     def _ext(self):
-        """Small answer for the Chrome extension (polled every second by every user): the signals on screen
-        with their results, as the site and Telegram show them."""
+        """Small answer for the Chrome extension (polled every second by every user): its signals (made at the
+        candle close from Quotex prices) with their results."""
         now = clock.now()
         keep = ("id", "pair", "dir", "entryTime", "signalAt", "r1", "r2", "final", "feed", "tg", "stars")
         out = []
-        for t in locked_signals(now):
+        for t in locked_signals(now, EXT_RULE):
             d = {k: t.get(k) for k in keep}
             ck = t.get("checks") or {}
             d["conf"], d["best"] = ck.get("ml"), ck.get("best")
             out.append(d)
         self._send(200, json.dumps({"t": round(now, 3), "locked": out}).encode(), "application/json", "no-store")
+
+    def _close_signal(self):
+        """The extension's signals in the form the Android app reads (close_signal.py's answer)."""
+        now, m = clock.now(), _ext["minute"]
+        cands, closes = [], {}
+        if m:
+            with _trades_lock:
+                mine = [t for t in _trades if t.get("rule") == EXT_RULE and t["entryTime"] == m + 60]
+            cands = [{"pair": t["pair"], "name": t["pair"][:3] + "/" + t["pair"][3:], "dir": t["dir"].upper(),
+                      "conf": round(100 * t["checks"]["ml"], 1)} for t in mine]
+            closes = {p: {str(k): v for k, v in ml_live.closes(p).items() if m - 300 <= k <= m} for p in ml_live.PAIRS}
+        out = {"t": round(now, 3), "minute": m, "running": m + 60 if m else None, "cands": cands, "closes": closes,
+               "ok": bool(ml_six and ml_six.ready_pairs(now, set(ml_live.PAIRS))) if ml_live else False,
+               "hours": [SIGNAL_FROM_H, SIGNAL_TO_H], "error": None}
+        self._send(200, json.dumps(out).encode(), "application/json", "no-store")
 
     def do_POST(self):
         """/api/feed: {"id": browser id, "ticks": [[pair, time, price], ...]} from the extension."""
@@ -1580,6 +1634,7 @@ if __name__ == "__main__":
         crowd_feed.start(ml_live.PAIRS, ml_live.add_tick, fast_feed.live)   # ... and from the users' browsers
         if yahoo_bars:
             yahoo_bars.start(ml_live.PAIRS)   # fallback candles for pairs without Quotex prices
+            fast_feed.on_yahoo = yahoo_bars.add_live   # ... and their running candle (signal at second 50)
     otc_feed.start()
     ff_calendar.start()
     print("Quotex OTC: " + ("on" if otc_feed.enabled() else "off - set QUOTEX_EMAIL and QUOTEX_PASSWORD to switch it on"), flush=True)

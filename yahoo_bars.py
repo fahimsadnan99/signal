@@ -21,10 +21,13 @@ from concurrent.futures import ThreadPoolExecutor
 KEEP_DAYS = float(os.environ.get("SIX_HISTORY_DAYS", "10")) + 6   # + the 5 days the Yahoo cut-offs are set from
 CHART = "https://query1.finance.yahoo.com/v8/finance/chart/"
 FLAT = ("EURUSD", "GBPUSD", "AUDUSD")      # one price a minute on Yahoo
+LIVE_MIN_SAMPLES = 5      # prices seen in the running candle before it may be used
+LIVE_MAX_AGE = 15         # ... and the newest one at most this many seconds old
 SAVE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "yahoo_bars.json")
 
 _lock = threading.Lock()
 _bars = {}      # pair -> {minute: [o, h, l, c]} (Yahoo's own o/h/l/c; FLAT pairs rebuilt in snapshot)
+_live = {}      # pair -> [minute, o, h, l, c, samples, last tick time]: the running candle, from fast_feed's 3 s polls
 _pairs = []
 status = {"loaded": {}, "error": None, "polls": 0}
 
@@ -181,6 +184,32 @@ def days_of_history(pair, now):
     with _lock:
         b = _bars.get(pair)
         return (now - min(b)) / 86400 if b else 0.0
+
+
+def add_live(pair, price, tick):
+    """A live Yahoo price (fast_feed.on_yahoo): builds the running candle for the signal at second 50."""
+    if pair not in _pairs or price <= 0:
+        return
+    m = int(tick) // 60 * 60
+    with _lock:
+        r = _live.get(pair)
+        if r is None or m > r[0]:
+            _live[pair] = [m, price, price, price, price, 1, tick]
+        elif m == r[0] and tick >= r[6]:
+            r[2], r[3], r[4] = max(r[2], price), min(r[3], price), price
+            r[5], r[6] = r[5] + 1, tick
+
+
+def running(pair, minute, now):
+    """The running candle (o, h, l, c) of `minute`, or None when Yahoo's price for it is missing or old.
+    Its open is the previous close when that is known: the first poll comes up to 3 s into the minute."""
+    with _lock:
+        r = _live.get(pair)
+        if not r or r[0] != minute or r[5] < LIVE_MIN_SAMPLES or now - r[6] > LIVE_MAX_AGE:
+            return None
+        prev = (_bars.get(pair) or {}).get(minute - 60)
+        o = prev[3] if prev else r[1]
+        return (o, max(o, r[2]), min(o, r[3]), r[4])
 
 
 def price(pair):
