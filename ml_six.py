@@ -73,7 +73,8 @@ def available():
 
 def ready_pairs(now, allowed):
     return [p for p in ml_live.PAIRS if p in allowed and ml_live.tick_fresh(p)
-            and ml_live.days_of_history(p, now) >= MIN_DAYS]
+            and ml_live.days_of_history(p, now) >= MIN_DAYS
+            and (ml_live.history_ok is None or ml_live.history_ok(p, now))]   # no holes (else Yahoo is used)
 
 
 def yahoo_ready(minute, allowed):

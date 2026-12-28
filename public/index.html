@@ -1087,12 +1087,12 @@
     </div>
     <div class="tools">
       <div class="seg" id="star-seg">
-        <button data-v="4" class="on">৪★ ও ৫★</button>
+        <button data-v="3" class="on">সব সিগন্যাল</button>
         <button data-v="5">শুধু ৫★</button>
       </div>
       <button class="btn inst-btn" id="install-btn" hidden title="ফোন বা কম্পিউটারে অ্যাপ হিসেবে যোগ করুন">⬇️ অ্যাপ ইনস্টল</button>
-      <button class="btn" id="notify-btn" title="ওয়েবসাইট মিনিমাইজ থাকলেও নতুন ৪★/৫★ সিগন্যালের নোটিফিকেশন">📲 নোটিফিকেশন</button>
-      <button class="btn" id="sound-btn" title="নতুন ৪★+ সিগন্যালে শব্দ">🔔 শব্দ: বন্ধ</button>
+      <button class="btn" id="notify-btn" title="ওয়েবসাইট মিনিমাইজ থাকলেও নতুন সিগন্যালের নোটিফিকেশন">📲 নোটিফিকেশন</button>
+      <button class="btn" id="sound-btn" title="নতুন সিগন্যালে শব্দ">🔔 শব্দ: বন্ধ</button>
       <button class="btn" id="refresh-btn"><span>↻</span> রিফ্রেশ</button>
     </div>
   </div>
@@ -1108,7 +1108,7 @@
     <div class="res-head">
       <div>
         <h2>📊 সিগন্যাল রেজাল্ট</h2>
-        <div class="res-sub">শেষ ১০টা ৪★/৫★ সিগন্যাল পরের ক্যান্ডেলে <b>WIN</b> না <b>LOSS</b> হলো — লাইভ রেকর্ড</div>
+        <div class="res-sub">শেষ ১০টা ৪★/৫★ সিগন্যাল পরের ক্যান্ডেলে <b>WIN</b> না <b>LOSS</b> হলো — লাইভ রেকর্ড · ৩★ সিগন্যাল এখানে ধরা হয় না</div>
       </div>
     </div>
     <div class="res-sum" id="res-sum"></div>
@@ -1223,7 +1223,7 @@ const FLAG = {
 const flagsOf = pair => [pair.slice(0, 3), pair.slice(3, 6)].map(c => `<span class="flag" title="${c}">${FLAG[c] || ""}</span>`).join("");
 
 let soundOn = false, lastSignals = {}, lastData = null, firstLoad = true, seenLocks = new Set(), clockSkew = 0;
-let minStars = 4;
+let minStars = 3;   // 3★ = Yahoo prices: shown too (user, 2026-12-28)
 const openPairs = new Set();   // cards whose details are open on mobile (kept across refreshes)
 const $ = id => document.getElementById(id);
 const bdTime = d => d.toLocaleTimeString("en-US", { timeZone: "Asia/Dhaka", hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true });
@@ -1458,7 +1458,7 @@ function cardHtml(r, i, data, anim) {
   const chart = (data.candles || {})[r.pair] ? candleSvg(data.candles[r.pair], r) : sparkArea(r.spark, r.signal, i);
   const sup = !!(L ? L.super : ck.super), fired = ck.logics || (r.kind === "mtf" ? ["mtf"] : []);
   const logics = LOGICS.map(([k, name, tip]) => `<span class="lg ${k === "mtf" ? "me" : ""} ${fired.includes(k) ? "on" : ""}" title="${tip}">${name}</span>`).join("");
-  const ribbon = L && L.feed === "yahoo" ? `<span class="tc-ribbon">⚠️ Yahoo-র দামে · কম নির্ভরযোগ্য</span>`
+  const ribbon = L && L.feed === "yahoo" ? ""   /* no ribbon: 3 stars and "সাধারণ" already say it (user, 2026-12-28) */
     : sup ? `<span class="tc-ribbon sup">🔥 সুপার সিগন্যাল · ৩টা লজিক একসাথে 🔥</span>`
     : r.rank === 1 ? `<span class="tc-ribbon">🔥 #১ সেরা সিগন্যাল</span>` : "";
   return `
@@ -1470,7 +1470,7 @@ function cardHtml(r, i, data, anim) {
         <div class="pair">${pairHtml(r.pair)}</div>
         <div class="price mono">${fmtPrice(r.pair, r.price)} ${fmtChange(r.changePct)}</div>
       </div>
-      <div class="tc-stars" title="${BN(r.stars)} স্টার">${stars}<small>${r.stars >= 5 ? "খুব শক্তিশালী" : "শক্তিশালী"}</small></div>
+      <div class="tc-stars" title="${BN(r.stars)} স্টার">${stars}<small>${r.stars >= 5 ? "খুব শক্তিশালী" : r.stars >= 4 ? "শক্তিশালী" : "সাধারণ"}</small></div>
     </div>
     <div class="tc-dir">
       <div class="tc-arrow">${ARROW_SVG[r.signal]}</div>
@@ -1866,7 +1866,7 @@ function render(data) {
   } else {
     showScanner(allStale && !data.pairs.some(r => r.market === "otc" && !r.stale)
       ? "মার্কেট এখন বন্ধ — সোমবার আবার স্ক্যান শুরু হবে।"
-      : "প্রতিটা ক্যান্ডেল বন্ধ হওয়ার সাথে সাথে নতুন ক্যান্ডেলের সিগন্যাল আসবে।");
+      : "প্রতি মিনিটের ৫০–৫৫ সেকেন্ডে পরের ক্যান্ডেলের সিগন্যাল আসবে।");
   }
   tickLocks();
 
@@ -1997,7 +1997,7 @@ async function enableNotify(fromClick) {
   await getSW();
   notifyOn = true; localStorage.setItem("ts-notify", "1"); setNotifyUI();
   if (fromClick) (await getSW()).showNotification("✅ নোটিফিকেশন চালু হয়েছে", {
-    body: "নতুন ৪★/৫★ সিগন্যাল এলে এখানে জানানো হবে — ওয়েবসাইট মিনিমাইজ থাকলেও।",
+    body: "নতুন সিগন্যাল এলে এখানে জানানো হবে — ওয়েবসাইট মিনিমাইজ থাকলেও।",
     icon: "icon-192.png", badge: "favicon.png", tag: "ts-welcome",
   });
 }

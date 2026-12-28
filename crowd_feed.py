@@ -11,6 +11,12 @@ its ticks go into ml_live (the six-model signal); the others are checks. A tick 
 A browser whose prices keep failing those checks is dropped for BAN_SECONDS. When the primary goes quiet
 (FAILOVER seconds), the next browser takes over. Browsers that stop posting are forgotten after GONE seconds
 and their pairs are handed to others.
+
+History (user, 2026-12-28): live ticks alone leave a hole for every hour nobody had the extension open, and a
+signal from holed candles is worthless. So the server asks a browser for the missing 1-minute candles, one block
+of 200 at a time ("hist" in the answer); the browser loads them from its own Quotex page, as the chart does when
+scrolled back, and posts them ("candles"). One pair is completed after the other, newest block first. Until a
+pair is complete, history_ok() is False and it stays on Yahoo's prices.
 """
 import os
 import statistics
@@ -34,16 +40,126 @@ _assign = {}        # pair -> [cid, ...] in order; [0] is the primary
 _latest = {}        # (cid, pair) -> (tick time, price, our time)
 _banned = {}        # cid -> until
 _fed = {}           # pair -> our time of the last tick handed to ml_live
-status = {"posts": 0, "ticks_used": 0, "ticks_dropped": 0, "bans": 0}
+status = {"posts": 0, "ticks_used": 0, "ticks_dropped": 0, "bans": 0, "candles": 0}
+
+HIST_DAYS = 7.3     # days of candles a pair needs (ml_six.MIN_DAYS = 7, plus a margin)
+BLOCK = 200 * 60    # seconds in one history request (Quotex answers at most about 200 candles)
+HIST_EVERY = 2.0    # seconds between two requests to the same browser
+HIST_LEASE = 25     # seconds a browser has to answer before the block is asked again
+RECENT = 620 * 60   # the newest candles the models read minute by minute
+FULL = 0.9          # a block with this share of its candles is complete
+_asked = {}         # (pair, block) -> (cid, our time)
+_empty = {}         # (pair, block) -> our time: Quotex answered and has no more (holiday, quiet pair)
+_full = set()       # (pair, block) found complete once
+_todo = {}          # pair -> (our time, [blocks still missing])
+_yahoo = None       # yahoo_bars.closes: what the candles are checked against
+_server_feed = None # () -> True while the server's own Quotex login feeds the prices
 
 _pairs = []
 _add_tick = None     # ml_live.add_tick
 _anchor = None       # fast_feed.live
 
 
-def start(pairs, add_tick, anchor=None):
-    global _pairs, _add_tick, _anchor
-    _pairs, _add_tick, _anchor = list(pairs), add_tick, anchor
+def start(pairs, add_tick, anchor=None, yahoo=None, server_feed=None):
+    global _pairs, _add_tick, _anchor, _yahoo, _server_feed
+    import ml_live
+    _pairs, _add_tick, _anchor, _yahoo, _server_feed = list(pairs), add_tick, anchor, yahoo, server_feed
+    ml_live.history_ok = history_ok
+
+
+def _open_minute(m):
+    """Forex week in UTC: closed from Friday 22:00 to Sunday 22:00."""
+    d, h = (m // 86400 + 3) % 7, m % 86400 // 3600
+    return not (d == 5 or (d == 4 and h >= 22) or (d == 6 and h < 22))
+
+
+def missing(pair, now):
+    """Blocks (start times, newest first) whose candles are not complete. The running block counts up to 3 min ago."""
+    got = _todo.get(pair)
+    if got and now - got[0] < 5:
+        return got[1]
+    import ml_live
+    end, out = int(now) // 60 * 60 - 180, []
+    b = end // BLOCK * BLOCK
+    while b + BLOCK > now - HIST_DAYS * 86400:
+        hi = min(b + BLOCK, end)
+        if (pair, b) in _full:
+            b -= BLOCK
+            continue
+        want = sum(1 for m in range(b, hi, 60) if _open_minute(m))
+        tried = _empty.get((pair, b))
+        if want >= 5 and ml_live.count(pair, b, hi) < FULL * want and not (
+                tried and (b + BLOCK <= tried or now - tried < 600)):
+            out.append(b)
+        elif hi == b + BLOCK and not tried:
+            _full.add((pair, b))
+        b -= BLOCK
+    _todo[pair] = (now, out)
+    return out
+
+
+def history_ok(pair, now):
+    if _server_feed and _server_feed():
+        return True          # the server's own login loads the whole history itself
+    if missing(pair, now):
+        return False
+    # Asked for everything; an empty answer must not pass as complete, so count what is really there.
+    import ml_live
+    end = int(now) // 60 * 60 - 180
+    for back, share in ((RECENT, 0.85), (int(HIST_DAYS * 86400), 0.7)):    # 0.7: a bank holiday may be missing
+        lo = (end - back) // 60 * 60
+        want = sum(1 for m in range(lo, end, 60) if _open_minute(m))
+        if ml_live.count(pair, lo, end) < share * want:
+            return False
+    return True
+
+
+def _next_block(cid, now):
+    """[pair, end time] this browser should load now, or None."""
+    me = _clients[cid]
+    if now - me.get("hist", 0) < HIST_EVERY:
+        return None
+    for p in me["pairs"]:
+        if _assign.get(p, [None])[0] != cid:      # one browser per pair is enough
+            continue
+        for b in missing(p, now):
+            a = _asked.get((p, b))
+            if a and now - a[1] < HIST_LEASE:
+                continue
+            _asked[(p, b)] = (cid, now)
+            me["hist"] = now
+            return [p, int(min(b + BLOCK, now))]
+    return None
+
+
+def _add_candles(cid, pair, end, rows, now):
+    """One answered block: rows [[time, open, close, high, low], ...] as Quotex sends them."""
+    import ml_live
+    b = (int(end) - 1) // BLOCK * BLOCK
+    a = _asked.get((pair, b))
+    if not a or a[0] != cid:                      # only what we asked this browser for
+        return "not asked"
+    good = {}
+    for r in rows[:400]:
+        try:
+            t, o, c, h, l = (float(x) for x in r[:5])
+        except (TypeError, ValueError):
+            continue
+        if t % 60 or not b - BLOCK <= t < min(b + BLOCK, int(now) // 60 * 60) or l <= 0 or h / l > 1.03:
+            continue
+        good[int(t)] = [o, max(h, o, c), min(l, o, c), c]
+    if good:
+        ref = _yahoo(pair, list(good)) if _yahoo else {}
+        gap = [abs(good[m][3] - ref[m]) / ref[m] for m in good if m in ref]
+        if len(gap) >= 5 and statistics.median(gap) > ANCHOR_TOL:
+            _clients[cid]["bad"] += 40            # made-up prices: this browser is dropped
+            return "anchor"
+        ml_live.add_history(pair, good, now)
+    _asked.pop((pair, b), None)
+    _empty[(pair, b)] = now                       # answered: what is still missing Quotex does not have
+    _todo.pop(pair, None)
+    status["candles"] += len(good)
+    return "ok"
 
 
 def enabled():
@@ -116,8 +232,9 @@ def _check(cid, pair, price, now):
     return "ok"
 
 
-def post(cid, ip, ticks):
-    """One post from a browser. Returns {"pairs": [...]} - the pairs this browser should follow."""
+def post(cid, ip, ticks, candles=None):
+    """One post from a browser. Returns {"pairs": [...]} - the pairs this browser should follow - and maybe
+    "hist": [pair, end time], the block of candles it should load next."""
     now = time.time()
     cid = str(cid or "")[:40]
     if len(cid) < 8:
@@ -135,6 +252,13 @@ def post(cid, ip, ticks):
         me["seen"] = now
         _fill()
         mine = set(me["pairs"])
+        for item in (candles or [])[:3]:
+            try:
+                pair, end, rows = str(item[0]), float(item[1]), list(item[2])
+                if pair in mine:
+                    _add_candles(cid, pair, end, rows, now)
+            except (TypeError, ValueError, IndexError):
+                continue
         feed = []
         for tk in (ticks or [])[:MAX_TICKS]:
             try:
@@ -164,9 +288,11 @@ def post(cid, ip, ticks):
             _fed[p] = now
         status["ticks_used"] += len(used)
         pairs = list(me["pairs"])
+        hist = _next_block(cid, now)
+        left = sum(1 for p in pairs if missing(p, now))
     for p, t, pr in used:               # outside our lock: ml_live has its own
         _add_tick(p, t, pr)
-    return {"pairs": pairs}
+    return {"pairs": pairs, "hist": hist, "filling": left}
 
 
 def info():
@@ -175,5 +301,6 @@ def info():
     with _lock:
         _forget_gone(now)
         per = {p: {"sources": len(_assign.get(p, ())),
-                   "fed_ago": round(now - _fed[p], 1) if p in _fed else None} for p in _pairs}
+                   "fed_ago": round(now - _fed[p], 1) if p in _fed else None,
+                   "missing": len(missing(p, now))} for p in _pairs}
         return {"browsers": len(_clients), "banned": len(_banned), "pairs": per, **status}

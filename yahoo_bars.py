@@ -175,6 +175,13 @@ def snapshot(lo, hi):
     return out
 
 
+def closes(pair, minutes):
+    """{minute: close} of these minutes, one pair only (quick: no sorting of every pair)."""
+    with _lock:
+        b = _bars.get(pair) or {}
+        return {m: b[m][3] for m in minutes if m in b}
+
+
 def has(pair, minute):
     with _lock:
         return minute in (_bars.get(pair) or {})

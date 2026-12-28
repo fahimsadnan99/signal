@@ -99,6 +99,16 @@ def snapshot(lo, hi):
         return {p: {m: tuple(v) for m, v in b.items() if lo <= m <= hi} for p, b in _bars.items() if b}
 
 
+def count(pair, lo, hi):
+    """How many finished 1-minute candles of [lo, hi) are there."""
+    with _lock:
+        b = _bars.get(pair) or {}
+        return sum(1 for m in range(lo, hi, 60) if m in b)
+
+
+history_ok = None     # set by crowd_feed: (pair, now) -> are the candles complete enough for a signal?
+
+
 def days_of_history(pair, now):
     with _lock:
         b = _bars.get(pair)

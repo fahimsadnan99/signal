@@ -1212,13 +1212,14 @@ def _six_picks(now):
     return entry, ml_six.pick(entry - 60, {p for p in ml_live.PAIRS if quotex_live(p)})
 
 
+QUOTEX_GONE = 6       # seconds without a Quotex tick of any pair = nobody is sending
 _early_done = set()   # entry minutes the signal at second 50 was already worked out for
 
 
 def _early_picks(now):
     """Second 50-55 (user, 2026-12-28): the six models read the RUNNING candle and give the signals for the
-    next one. A pair with Quotex prices uses those; the others use Yahoo's (lower accuracy, marked feed
-    "yahoo"). Returns (entry minute, [signals] or None)."""
+    next one. While even one browser (or our login) sends Quotex prices, only those are used; once it has gone
+    offline the next minute runs on Yahoo's (user, 2026-12-28; lower accuracy, marked feed "yahoo"). Returns (entry minute, [signals] or None)."""
     minute = int(now) // 60 * 60
     entry = minute + 60
     if not (ml_six and ml_live and LOCK_FROM <= now % 60 < LOCK_TO) or entry in _early_done:
@@ -1230,8 +1231,10 @@ def _early_picks(now):
         return entry, None
     live = {p for p in ml_live.PAIRS if quotex_live(p)}
     quotex = set(ml_six.ready_pairs(entry, live)) if ml_live.available() else set()
+    if quotex and time.time() - max(ml_live._seen.values()) > QUOTEX_GONE:
+        quotex = set()                      # the last browser has just left: its running candles are old
     picks = ml_six.pick(minute, quotex) if quotex else []
-    yahoo = ml_six.yahoo_early(minute, now, live - quotex)
+    yahoo = {} if quotex else ml_six.yahoo_early(minute, now, live)
     if yahoo:
         picks += ml_six.pick(minute, set(yahoo), feed="yahoo", live=yahoo)
     late = clock.now() - minute
@@ -1263,8 +1266,13 @@ def _add_picks(picks, entry, rule):
     """Record the signals of one minute (call with _trades_lock held). True when something was added."""
     have = {t["pair"] for t in _trades if t.get("rule") == rule and t["entryTime"] == entry}
     new = [g for g in picks or [] if g["pair"] not in have]
+    # no pair has Quotex prices now: the extension shows the site's Yahoo signals instead of nothing (fixed
+    # here, once, so a signal it has shown stays in /api/ext until its result is known)
+    lend = rule == RULE_VERSION and all(g.get("feed") == "yahoo" for g in new)
     for g in new:
         t = _new_trade(g, entry, rule)
+        if lend:
+            t["ext"] = True
         _trades.append(t)
         if rule == RULE_VERSION:   # the channel gets one a minute: the best model's (rank 0 = ML4), then the surest
             tg_notify.signal(t, (10 - g["rank"]) * 1000 + round(1000 * g["conf"]) - (100000 if t["feed"] == "yahoo" else 0))
@@ -1383,7 +1391,9 @@ def results_summary(now):
         "today": tally(todays),
         "all": tally(trades),
         "since": trades[0]["signalAt"] if trades else None,
-        "recent": every[::-1][:40],    # last results of every rule (the page shows the last 10 finished ones)
+        # last results of every rule (the page shows the last 10 finished ones); 3-star = Yahoo price signals are
+        # left out of the result box (user, 2026-12-28) but stay in the counts above and in the file
+        "recent": [t for t in every[::-1] if t.get("stars", 0) >= RESULT_MIN_STARS][:40],
         "minStars": RESULT_MIN_STARS,
     }
 
@@ -1569,11 +1579,13 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _ext(self):
         """Small answer for the Chrome extension (polled every second by every user): its signals (made at the
-        candle close from Quotex prices) with their results."""
+        candle close from Quotex prices) with their results. While no pair has Quotex prices: the site's
+        Yahoo signals, from the moment their candle starts."""
         now = clock.now()
         keep = ("id", "pair", "dir", "entryTime", "signalAt", "r1", "r2", "final", "feed", "tg", "stars")
         out = []
-        for t in locked_signals(now, EXT_RULE):
+        lent = [t for t in locked_signals(now) if t.get("ext") and t["entryTime"] <= now]
+        for t in locked_signals(now, EXT_RULE) + lent:
             d = {k: t.get(k) for k in keep}
             ck = t.get("checks") or {}
             d["conf"], d["best"] = ck.get("ml"), ck.get("best")
@@ -1607,7 +1619,7 @@ class Handler(SimpleHTTPRequestHandler):
             body = json.loads(self.rfile.read(n))
             # nginx appends the real address last; a browser can only fake the ones before it
             ip = (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip() or self.client_address[0]
-            out = crowd_feed.post(body.get("id"), ip, body.get("ticks"))
+            out = crowd_feed.post(body.get("id"), ip, body.get("ticks"), body.get("candles"))
             self._send(200, json.dumps(out).encode(), "application/json", "no-store")
         except Exception:
             self._send(400, b'{"error":"bad request"}', "application/json", "no-store")
@@ -1631,7 +1643,9 @@ if __name__ == "__main__":
         print(f"Quotex candles from disk: {ml_live.load_saved()} pairs", flush=True)
         ml_live.start_saver()              # data/qx_bars.json every 10 min: a restart only fetches the gap
         otc_feed.watch_ml(ml_live.PAIRS)   # Quotex ticks of the 20 live pairs -> the six-model signal
-        crowd_feed.start(ml_live.PAIRS, ml_live.add_tick, fast_feed.live)   # ... and from the users' browsers
+        crowd_feed.start(ml_live.PAIRS, ml_live.add_tick, fast_feed.live,   # ... and from the users' browsers
+                         yahoo_bars.closes if yahoo_bars else None,
+                         lambda: otc_feed.status().get("state") == "on")
         if yahoo_bars:
             yahoo_bars.start(ml_live.PAIRS)   # fallback candles for pairs without Quotex prices
             fast_feed.on_yahoo = yahoo_bars.add_live   # ... and their running candle (signal at second 50)
