@@ -106,6 +106,13 @@ def count(pair, lo, hi):
         return sum(1 for m in range(lo, hi, 60) if m in b)
 
 
+def last_gap(pair, lo, hi, ok):
+    """The newest minute of [lo, hi) without a candle (only minutes where ok(minute)), or None."""
+    with _lock:
+        b = _bars.get(pair) or {}
+        return next((m for m in range(hi - 60, lo - 60, -60) if m not in b and ok(m)), None)
+
+
 history_ok = None     # set by crowd_feed: (pair, now) -> are the candles complete enough for a signal?
 
 

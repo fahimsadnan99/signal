@@ -43,8 +43,9 @@ _fed = {}           # pair -> our time of the last tick handed to ml_live
 status = {"posts": 0, "ticks_used": 0, "ticks_dropped": 0, "bans": 0, "candles": 0}
 
 HIST_DAYS = 7.3     # days of candles a pair needs (ml_six.MIN_DAYS = 7, plus a margin)
-BLOCK = 200 * 60    # seconds in one history request (Quotex answers at most about 200 candles)
-HIST_EVERY = 2.0    # seconds between two requests to the same browser
+BLOCK = 200 * 60    # the history is checked in blocks of this many seconds. Quotex answers ~49 candles at a time
+                    # (seen live 2026-12-28), so one block takes several requests, from its end backwards
+HIST_EVERY = 0.9    # seconds between two requests to the same browser
 HIST_LEASE = 25     # seconds a browser has to answer before the block is asked again
 RECENT = 620 * 60   # the newest candles the models read minute by minute
 FULL = 0.9          # a block with this share of its candles is complete
@@ -52,6 +53,7 @@ _asked = {}         # (pair, block) -> (cid, our time)
 _miss = {}          # pair -> [requests in a row without an answer, our time of the last]
 _empty = {}         # (pair, block) -> our time: Quotex answered and has no more (holiday, quiet pair)
 _full = set()       # (pair, block) found complete once
+_below = {}         # (pair, block) -> only minutes before this one are still to be asked for
 _todo = {}          # pair -> (our time, [blocks still missing])
 _yahoo = None       # yahoo_bars.closes: what the candles are checked against
 _server_feed = None # () -> True while the server's own Quotex login feeds the prices
@@ -120,7 +122,8 @@ def _next_block(cid, now):
     me = _clients[cid]
     if now - me.get("hist", 0) < HIST_EVERY:
         return None
-    for p in me["pairs"]:
+    import ml_live
+    for p in sorted(me["pairs"], key=lambda q: len(missing(q, now))):    # nearly complete pairs first
         if _assign.get(p, [None])[0] != cid:      # one browser per pair is enough
             continue
         n, at = _miss.get(p, (0, 0))
@@ -131,10 +134,22 @@ def _next_block(cid, now):
             if a and now - a[1] < HIST_LEASE:
                 continue
             _miss[p] = (n + 1, now)               # cleared by any answer
+            top = min(b + BLOCK, int(now) // 60 * 60 - 60, _below.get((p, b), b + BLOCK))
+            gap = ml_live.last_gap(p, b, top, _open_minute)
+            if gap is None:                       # nothing older to ask for in this block
+                _done(p, b, now)
+                continue
             _asked[(p, b)] = (cid, now)
             me["hist"] = now
-            return [p, int(min(b + BLOCK, now))]
+            return [p, gap + 60]
     return None
+
+
+def _done(pair, b, now):
+    """Everything Quotex has of this block was asked for: what is still missing it does not have."""
+    _empty[(pair, b)] = now
+    _below.pop((pair, b), None)
+    _todo.pop(pair, None)
 
 
 def _add_candles(cid, pair, end, rows, now):
@@ -162,8 +177,12 @@ def _add_candles(cid, pair, end, rows, now):
         ml_live.add_history(pair, good, now)
     _asked.pop((pair, b), None)
     _miss.pop(pair, None)
-    _empty[(pair, b)] = now                       # answered: what is still missing Quotex does not have
-    _todo.pop(pair, None)
+    first = min(good) if good else end
+    if first < end and first > b:
+        _below[(pair, b)] = first                 # a part of the block: go on before its oldest candle
+        _todo.pop(pair, None)
+    else:
+        _done(pair, b, now)
     status["candles"] += len(good)
     return "ok"
 
