@@ -1,7 +1,7 @@
 """Forex Factory calendar: market holidays and red (high-impact) news (user, 2026-12-22).
 
-* Holiday: a day is "market off" when Forex Factory lists a bank holiday for the London or New
-  York session (GBP or USD). No signals that day. Extra off days by hand: OFF_DATES=2027-01-02,...
+* Holiday: a day is "market off" only when Forex Factory lists a bank holiday for BOTH London and
+  New York (GBP and USD). If either one is open, signals run as usual (user, 2026-12-28). Extra off days by hand: OFF_DATES=2027-01-02,...
 * Red news: from 20 minutes before to 20 minutes after a high-impact event the page shows a
   warning not to trade. Signals still come (user: do not switch them off, only warn).
 
@@ -102,14 +102,15 @@ def start():
 
 
 def off(day):
-    """Why `day` ("YYYY-MM-DD", Bangladesh date) is a market holiday, or None."""
+    """Why `day` ("YYYY-MM-DD", Bangladesh date) is a market holiday, or None.
+    Only when London AND New York are both closed (user, 2026-12-28); one of them open = a normal day."""
     if day in MANUAL:
         return {"why": ["manual"], "sessions": list(SESSIONS.values())}
     with _lock:
         why = _state["holidays"].get(day)
-    if not why:
+    if not why or not all(any(w.startswith(cur + " ") for w in why) for cur in SESSIONS):
         return None
-    return {"why": why, "sessions": [name for cur, name in SESSIONS.items() if any(w.startswith(cur + " ") for w in why)]}
+    return {"why": why, "sessions": list(SESSIONS.values())}
 
 
 def news(now, ahead=24 * 3600):

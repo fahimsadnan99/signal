@@ -37,7 +37,7 @@ from pathlib import Path
 import crowd_feed  # Quotex prices posted by the users' own browsers (the Chrome extension), 2-3 checked per pair
 import clock      # internet-corrected time for candle boundaries (this PC ran 0.65 s fast)
 import fast_feed  # live prices 1-3 s fresh (TrueFX + Yahoo without old cached copies)
-import ff_calendar  # Forex Factory: London / New York bank holidays = market off, red news = warning
+import ff_calendar  # Forex Factory: London + New York both on bank holiday = market off, red news = warning
 import otc_feed   # optional Quotex OTC prices (off unless QUOTEX_EMAIL / QUOTEX_PASSWORD are set)
 import news_view  # news signal: UP / DOWN per pair 5 min before red news (AI with ANTHROPIC_API_KEY, else forecast vs previous)
 import tg_notify  # optional: send each locked signal + its result to a Telegram channel (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID)
@@ -1090,8 +1090,8 @@ def _bd_day(ts):
 
 
 def signal_hours_open(ts):
-    """May a trade start at this moment? (Bangladesh time, Mon-Fri, 14:00-24:00, not a bank holiday
-    of London/New York on Forex Factory - user)"""
+    """May a trade start at this moment? (Bangladesh time, Mon-Fri, 14:00-24:00, not a day when
+    London and New York are both on bank holiday on Forex Factory - user)"""
     t = time.gmtime(ts + BD_OFFSET)
     return (t.tm_wday in SIGNAL_DAYS and SIGNAL_FROM_H <= t.tm_hour < SIGNAL_TO_H
             and not ff_calendar.off(_bd_day(ts)))
