@@ -49,6 +49,7 @@ HIST_LEASE = 25     # seconds a browser has to answer before the block is asked 
 RECENT = 620 * 60   # the newest candles the models read minute by minute
 FULL = 0.9          # a block with this share of its candles is complete
 _asked = {}         # (pair, block) -> (cid, our time)
+_miss = {}          # pair -> [requests in a row without an answer, our time of the last]
 _empty = {}         # (pair, block) -> our time: Quotex answered and has no more (holiday, quiet pair)
 _full = set()       # (pair, block) found complete once
 _todo = {}          # pair -> (our time, [blocks still missing])
@@ -122,10 +123,14 @@ def _next_block(cid, now):
     for p in me["pairs"]:
         if _assign.get(p, [None])[0] != cid:      # one browser per pair is enough
             continue
+        n, at = _miss.get(p, (0, 0))
+        if n >= 4 and now - at < 300:             # this pair gets no answers: the next ones must not wait for it
+            continue
         for b in missing(p, now):
             a = _asked.get((p, b))
             if a and now - a[1] < HIST_LEASE:
                 continue
+            _miss[p] = (n + 1, now)               # cleared by any answer
             _asked[(p, b)] = (cid, now)
             me["hist"] = now
             return [p, int(min(b + BLOCK, now))]
@@ -156,6 +161,7 @@ def _add_candles(cid, pair, end, rows, now):
             return "anchor"
         ml_live.add_history(pair, good, now)
     _asked.pop((pair, b), None)
+    _miss.pop(pair, None)
     _empty[(pair, b)] = now                       # answered: what is still missing Quotex does not have
     _todo.pop(pair, None)
     status["candles"] += len(good)

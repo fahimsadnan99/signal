@@ -1212,6 +1212,7 @@ def _six_picks(now):
     return entry, ml_six.pick(entry - 60, {p for p in ml_live.PAIRS if quotex_live(p)})
 
 
+YAHOO_SIGNALS = os.environ.get("YAHOO_SIGNALS", "0") == "1"   # 3 stars: off (user, 2026-12-28: no 3-star signal anywhere)
 QUOTEX_GONE = 6       # seconds without a Quotex tick of any pair = nobody is sending
 _early_done = set()   # entry minutes the signal at second 50 was already worked out for
 
@@ -1219,7 +1220,7 @@ _early_done = set()   # entry minutes the signal at second 50 was already worked
 def _early_picks(now):
     """Second 50-55 (user, 2026-12-28): the six models read the RUNNING candle and give the signals for the
     next one. While even one browser (or our login) sends Quotex prices, only those are used; once it has gone
-    offline the next minute runs on Yahoo's (user, 2026-12-28; lower accuracy, marked feed "yahoo"). Returns (entry minute, [signals] or None)."""
+    offline there is no signal, or with YAHOO_SIGNALS=1 one from Yahoo's prices (3 stars). Returns (entry minute, [signals] or None)."""
     minute = int(now) // 60 * 60
     entry = minute + 60
     if not (ml_six and ml_live and LOCK_FROM <= now % 60 < LOCK_TO) or entry in _early_done:
@@ -1234,7 +1235,7 @@ def _early_picks(now):
     if quotex and time.time() - max(ml_live._seen.values()) > QUOTEX_GONE:
         quotex = set()                      # the last browser has just left: its running candles are old
     picks = ml_six.pick(minute, quotex) if quotex else []
-    yahoo = {} if quotex else ml_six.yahoo_early(minute, now, live)
+    yahoo = ml_six.yahoo_early(minute, now, live) if YAHOO_SIGNALS and not quotex else {}
     if yahoo:
         picks += ml_six.pick(minute, set(yahoo), feed="yahoo", live=yahoo)
     late = clock.now() - minute
